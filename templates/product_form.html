@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ 'नवीन वस्तू' if is_new else 'वस्तू बदला' }}{% endblock %}
+{% block content %}
+{% set v = form if form else {} %}
+<div class="crumbs"><a href="{{ url_for('products') }}">{{ ic('back') }} सर्व वस्तू</a></div>
+<div class="page-head"><h1>{{ 'नवीन वस्तू' if is_new else 'वस्तू बदला' }}</h1></div>
+<form class="card form" method="post" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="field">
+    <label for="pName"><span>वस्तूचे नाव <em>*</em></span></label>
+    <input id="pName" type="text" name="name" maxlength="100" required value="{{ v.get('name', p.name or '') }}" placeholder="उदा. साखर १ किलो">
+  </div>
+  <div class="field">
+    <label for="pPrice"><span>किंमत (₹) <em>*</em></span></label>
+    <input id="pPrice" type="text" inputmode="decimal" name="price" required value="{{ v.get('price', p.price_paise|amt if p.price_paise else '') }}" placeholder="उदा. 45 किंवा 45.50">
+  </div>
+  <div class="field">
+    <label for="pCode"><span>बारकोड (पर्यायी)</span></label>
+    <div class="input-mic">
+      <input id="pCode" type="text" name="barcode" maxlength="32" autocomplete="off" value="{{ v.get('barcode', p.barcode or prefill or '') }}" placeholder="पॅकेटवरील बारकोड स्कॅन करा">
+      <button type="button" class="mic-btn" data-scan-for-field="barcode" aria-label="बारकोड स्कॅन करा" title="बारकोड स्कॅन करा">{{ ic('scan') }}</button>
+    </div>
+    <p class="hint">सुट्या वस्तूंना (भाजी, डाळ-तांदूळ) बारकोड नसतो – रिकामा ठेवा, बिल बनवताना नावाने शोधून जोडता येते.</p>
+  </div>
+  <div class="actions">
+    <button class="btn btn-primary btn-lg" type="submit">{{ ic('check') }} जतन करा</button>
+  </div>
+</form>
+{% if not is_new %}
+<form method="post" action="{{ url_for('product_delete', pid=p.id) }}" data-confirm="“{{ p.name }}” ही वस्तू काढायची? जुन्या बिलांवर परिणाम होणार नाही.">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button class="btn btn-danger btn-sm" type="submit">{{ ic('trash') }} वस्तू काढा</button>
+</form>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/scan.js', v=asset_v) }}" defer></script>{% endblock %}

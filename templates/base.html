@@ -31,7 +31,8 @@
 </div>
 {% block shell %}
   {% set ep = request.endpoint %}
-  {% set cust_on = ep in ('customers', 'customer_detail', 'customer_edit', 'entry_new', 'entry_edit') %}
+  {% set cust_on = ep in ('customers', 'customer_detail', 'customer_edit', 'customer_new', 'entry_new', 'entry_edit') %}
+  {% set prod_on = ep in ('products', 'product_new', 'product_edit') %}
   <header class="shopfront">
     <div class="topbar">
       <a class="brand" href="{{ url_for('dashboard') }}">
@@ -41,9 +42,9 @@
       <nav class="nav" aria-label="मुख्य मेनू">
         <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep == 'dashboard' }}">{{ ic('home') }}<span>मुख्यपृष्ठ</span>{% if ep == 'dashboard' %}<i class="nav-ind"></i>{% endif %}</a>
         <a href="{{ url_for('customers') }}" class="{{ 'on' if cust_on }}">{{ ic('users') }}<span>ग्राहक</span>{% if cust_on %}<i class="nav-ind"></i>{% endif %}</a>
-        <a href="{{ url_for('customer_new') }}" class="nav-fab {{ 'on' if ep == 'customer_new' }}" aria-label="नवीन ग्राहक">{{ ic('plus') }}<span>नवीन ग्राहक</span></a>
+        <a href="{{ url_for('bill_new') }}" class="nav-fab {{ 'on' if ep == 'bill_new' }}" aria-label="नवीन बिल">{{ ic('receipt') }}<span>नवीन बिल</span></a>
+        <a href="{{ url_for('products') }}" class="{{ 'on' if prod_on }}">{{ ic('box') }}<span>वस्तू</span>{% if prod_on %}<i class="nav-ind"></i>{% endif %}</a>
         <a href="{{ url_for('backup') }}" class="{{ 'on' if ep in ('backup', 'import_csv') }}">{{ ic('db') }}<span>बॅकअप</span>{% if ep in ('backup', 'import_csv') %}<i class="nav-ind"></i>{% endif %}</a>
-        <a href="{{ url_for('change_password') }}" class="{{ 'on' if ep == 'change_password' }}">{{ ic('key') }}<span>पासवर्ड</span>{% if ep == 'change_password' %}<i class="nav-ind"></i>{% endif %}</a>
       </nav>
       <form method="post" action="{{ url_for('logout') }}" class="logout">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -65,9 +66,11 @@
 
   <footer class="foot">
     <button id="installBtn" class="btn btn-soft btn-sm" hidden>{{ ic('install') }} अ‍ॅप इन्स्टॉल करा</button>
+    <p><a href="{{ url_for('bills') }}">सर्व बिले</a> · <a href="{{ url_for('change_password') }}">पासवर्ड बदला</a></p>
     <p>{{ shop_name }} · उधारी खाते</p>
   </footer>
 {% endblock %}
   <script src="{{ url_for('static', filename='js/app.js', v=asset_v) }}" defer></script>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

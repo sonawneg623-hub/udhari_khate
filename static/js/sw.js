@@ -13,6 +13,8 @@ const PRECACHE = [
   "/offline",
   "/static/css/style.css?v=" + VERSION,
   "/static/js/app.js?v=" + VERSION,
+  "/static/js/scan.js?v=" + VERSION,
+  "/static/js/bill.js?v=" + VERSION,
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
 ];

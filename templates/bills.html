@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}सर्व बिले{% endblock %}
+{% block content %}
+<div class="page-head"><h1>सर्व बिले</h1><a class="btn btn-primary btn-sm" href="{{ url_for('bill_new') }}">{{ ic('receipt') }} नवीन बिल</a></div>
+<section class="card">
+  {% if rows %}
+  <ul class="list">
+    {% for b, c in rows %}
+    <li><a class="row" href="{{ url_for('bill_view', bid=b.id) }}">
+      <span class="row-main"><b>बिल #{{ b.id }} · {{ c.name }}</b><small class="muted">{{ b.bill_date|mdate }}</small></span>
+      <span class="amount amount-due">{{ b.total_paise|inr }}</span>
+    </a></li>
+    {% endfor %}
+  </ul>
+  <p class="hint">शेवटची १०० बिले दाखवली आहेत.</p>
+  {% else %}<p class="empty">अजून बिल नाही.</p>{% endif %}
+</section>
+{% endblock %}

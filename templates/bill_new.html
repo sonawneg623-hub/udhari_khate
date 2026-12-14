@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}नवीन बिल{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('customer_detail', cid=c.id) if c else url_for('dashboard') }}">{{ ic('back') }} मागे</a></div>
+<div class="page-head"><h1>नवीन बिल</h1></div>
+
+<form id="billForm" method="post" action="{{ url_for('bill_new') }}" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="items" id="itemsField">
+  <input type="hidden" name="cid" id="cidField" value="{{ c.id if c else '' }}">
+
+  <section class="card">
+    {% if c %}
+      <p class="bill-cust"><b>{{ c.name }}</b>{% if c.page_no %} <span class="pgno">पान {{ c.page_no }}</span>{% endif %}</p>
+    {% else %}
+      <div class="field">
+        <label for="custPick"><span>ग्राहक (पान क्र. किंवा नाव) <em>*</em></span></label>
+        <input id="custPick" type="text" list="custList" autocomplete="off" placeholder="पान क्र. किंवा नाव टाइप करा">
+        <datalist id="custList">
+          {% for x in custs %}<option value="{{ x.page_no or '-' }} – {{ x.name }}" data-id="{{ x.id }}"></option>{% endfor %}
+        </datalist>
+      </div>
+    {% endif %}
+    <div class="field">
+      <label for="billDate"><span>तारीख</span></label>
+      <input id="billDate" type="date" name="bill_date" value="{{ request.form.get('bill_date') or today_iso }}" max="{{ today_iso }}">
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>{{ ic('barcode') }} वस्तू जोडा</h2></div>
+    <button type="button" id="scanBtn" class="btn btn-primary btn-block btn-lg">{{ ic('scan') }} कॅमेऱ्याने बारकोड स्कॅन करा</button>
+    <div class="field" style="margin-top:12px">
+      <input id="codeInput" type="text" autocomplete="off" inputmode="text" placeholder="बारकोड टाका / स्कॅनरने स्कॅन करा, मग Enter">
+    </div>
+    <div class="field">
+      <input id="prodSearch" type="search" autocomplete="off" placeholder="किंवा वस्तूचे नाव शोधा (बारकोड नसलेल्या वस्तू)">
+      <ul id="prodResults" class="suggest" hidden></ul>
+    </div>
+    <div id="newProd" class="bk-warn" hidden>
+      <b>हा बारकोड नवीन आहे: <span id="npCode"></span></b>
+      <div class="date-pair" style="margin-top:8px">
+        <div class="field"><input id="npName" type="text" maxlength="100" placeholder="वस्तूचे नाव"></div>
+        <div class="field"><input id="npPrice" type="text" inputmode="decimal" placeholder="किंमत ₹"></div>
+      </div>
+      <div class="bk-links">
+        <button type="button" id="npSave" class="btn btn-primary btn-sm">साठवा आणि जोडा</button>
+        <button type="button" id="npOnce" class="btn btn-soft btn-sm">फक्त या बिलात जोडा</button>
+        <button type="button" id="npCancel" class="btn btn-soft btn-sm">रद्द</button>
+      </div>
+    </div>
+    <button type="button" id="addBlank" class="btn btn-soft btn-sm" style="margin-top:6px">{{ ic('plus') }} सुटी वस्तू (नाव + भाव) जोडा</button>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>{{ ic('receipt') }} बिल</h2></div>
+    <div id="cart" class="cart"></div>
+    <p id="cartEmpty" class="empty">अजून वस्तू नाही. वरून स्कॅन करा किंवा नाव शोधा.</p>
+    <div class="cart-total"><span>एकूण</span><strong id="cartTotal">₹0</strong></div>
+    <p class="hint">भाव चुकला/बदलला असेल तर थेट भाव बदला. हे बिल ग्राहकाच्या खात्यात <b>उधार</b> म्हणून जोडले जाईल.</p>
+    <button class="btn btn-primary btn-block btn-lg" type="submit" id="billSave">{{ ic('check') }} बिल जतन करा</button>
+  </section>
+</form>
+<script>window.__CART__ = {{ (request.form.get('items') or '[]')|tojson }};</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/scan.js', v=asset_v) }}" defer></script>
+<script src="{{ url_for('static', filename='js/bill.js', v=asset_v) }}" defer></script>
+{% endblock %}

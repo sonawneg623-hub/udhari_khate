@@ -25,6 +25,7 @@
     </div>
   </div>
 
+  <a class="btn btn-gold btn-block btn-lg bill-cta" href="{{ url_for('bill_new', cid=c.id) }}">{{ ic('receipt') }} बिल बनवा (बारकोड स्कॅन)</a>
   <div class="cta">
     <a class="btn btn-due btn-lg" href="{{ url_for('entry_new', cid=c.id, kind='credit') }}">{{ ic('up') }} उधार नोंदवा</a>
     <a class="btn btn-primary btn-lg" href="{{ url_for('entry_new', cid=c.id, kind='payment') }}">{{ ic('down') }} जमा घ्या</a>
@@ -49,7 +50,8 @@
     <li class="txn">
       <span class="txn-ico {{ 'is-credit' if e.kind == 'credit' else 'is-pay' }}">{{ ic('up' if e.kind == 'credit' else 'down') }}</span>
       <div class="txn-main">
-        <b>{{ e.note or ('उधार' if e.kind == 'credit' else 'जमा') }}</b>
+        {% if e.bill_id %}<b><a href="{{ url_for('bill_view', bid=e.bill_id) }}">{{ ic('receipt') }} {{ e.note or 'बिल' }}</a></b>
+        {% else %}<b>{{ e.note or ('उधार' if e.kind == 'credit' else 'जमा') }}</b>{% endif %}
         <small>{{ e.entry_date|mdate }}</small>
       </div>
       <div class="txn-amt">
@@ -57,8 +59,8 @@
         <small>बाकी {{ run|inr }}</small>
       </div>
       <div class="txn-act noprint">
-        <a class="icon-btn" href="{{ url_for('entry_edit', eid=e.id) }}" title="बदला" aria-label="नोंद बदला">{{ ic('edit') }}</a>
-        <form method="post" action="{{ url_for('entry_delete', eid=e.id) }}" data-confirm="ही नोंद ({{ e.amount_paise|inr }}) काढायची?">
+        {% if not e.bill_id %}<a class="icon-btn" href="{{ url_for('entry_edit', eid=e.id) }}" title="बदला" aria-label="नोंद बदला">{{ ic('edit') }}</a>{% endif %}
+        <form method="post" action="{{ url_for('entry_delete', eid=e.id) }}" data-confirm="{{ 'हे बिल रद्द करून त्याची नोंद काढायची? (' ~ (e.amount_paise|inr) ~ ')' if e.bill_id else 'ही नोंद (' ~ (e.amount_paise|inr) ~ ') काढायची?' }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button class="icon-btn icon-danger" type="submit" title="काढा" aria-label="नोंद काढा">{{ ic('trash') }}</button>
         </form>

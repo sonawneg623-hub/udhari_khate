@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}वस्तू{% endblock %}
+{% block content %}
+<div class="page-head"><h1>वस्तू <small class="muted">({{ total }})</small></h1>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('product_new') }}">{{ ic('plus') }} नवीन वस्तू</a></div>
+<form class="card search-card" method="get" action="{{ url_for('products') }}">
+  <div class="input-mic">
+    <input type="search" name="q" value="{{ q }}" placeholder="वस्तूचे नाव किंवा बारकोड" autocomplete="off">
+    <button type="button" class="mic-btn" data-scan-for-field="q" data-scan-submit aria-label="बारकोड स्कॅन करा" title="बारकोड स्कॅन करा">{{ ic('scan') }}</button>
+  </div>
+</form>
+<section class="card">
+  {% if items %}
+  <ul class="list">
+    {% for p in items %}
+    <li><a class="row" href="{{ url_for('product_edit', pid=p.id) }}">
+      <span class="row-main"><b>{{ p.name }}</b><small class="muted">{% if p.barcode %}{{ ic('barcode') }} {{ p.barcode }}{% else %}बारकोड नाही{% endif %}</small></span>
+      <span class="amount">{{ p.price_paise|inr }}</span>
+    </a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">{% if q %}“{{ q }}” साठी वस्तू सापडली नाही.{% else %}अजून वस्तू नाहीत. “नवीन वस्तू” दाबा – किंवा बिल बनवताना अनोळखी बारकोड स्कॅन केल्यावर तेथेच साठवता येते.{% endif %}</p>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/scan.js', v=asset_v) }}" defer></script>{% endblock %}

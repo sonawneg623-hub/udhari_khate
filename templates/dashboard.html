@@ -29,9 +29,12 @@
 <p id="dashMic" class="mic-status">{{ ic('mic') }} माइक दाबा आणि नाव किंवा पान क्रमांक बोला</p>
 
 <section class="tiles">
+  <a class="tile tile-gold" href="{{ url_for('bill_new') }}">{{ ic('receipt') }}<b>नवीन बिल</b><small>स्कॅन करा आणि बिल बनवा</small></a>
   <a class="tile" href="{{ url_for('customers') }}">{{ ic('users') }}<b>ग्राहक यादी</b><small>सर्व ग्राहक पहा</small></a>
-  <a class="tile tile-gold" href="{{ url_for('customer_new') }}">{{ ic('plus') }}<b>नवीन ग्राहक</b><small>नाव बोलून जोडा</small></a>
+  <a class="tile" href="{{ url_for('products') }}">{{ ic('box') }}<b>वस्तू</b><small>नाव, भाव, बारकोड</small></a>
+  <a class="tile" href="{{ url_for('customer_new') }}">{{ ic('plus') }}<b>नवीन ग्राहक</b><small>नाव बोलून जोडा</small></a>
   <a class="tile" href="{{ url_for('backup') }}">{{ ic('db') }}<b>बॅकअप</b><small>CSV डाउनलोड / अपलोड</small></a>
+  <a class="tile" href="{{ url_for('bills') }}">{{ ic('book') }}<b>सर्व बिले</b><small>जुनी बिले पहा</small></a>
 </section>
 
 <section class="card">

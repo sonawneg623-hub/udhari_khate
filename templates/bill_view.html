@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}बिल #{{ b.id }}{% endblock %}
+{% block body_class %}bill-page{% endblock %}
+{% block content %}
+<div class="crumbs noprint"><a href="{{ url_for('customer_detail', cid=c.id) }}">{{ ic('back') }} {{ c.name }}</a></div>
+
+<section class="card receipt" id="receipt">
+  <div class="rc-head">
+    <b class="rc-shop">{{ shop_name }}</b>
+    <span>बिल #{{ b.id }} · {{ b.bill_date|mdate }}</span>
+  </div>
+  <div class="rc-cust">ग्राहक: <b>{{ c.name }}</b>{% if c.page_no %} · पान {{ c.page_no }}{% endif %}</div>
+  <div class="rc-items">
+    {% for it in b.items %}
+    <div class="rc-item">
+      <div class="rc-name">{{ it.name }}</div>
+      <div class="rc-line"><span>{{ it.qty_milli|qty }} × {{ it.price_paise|inr }}</span><b>{{ it.line_paise|inr }}</b></div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="rc-total"><span>एकूण (उधार)</span><strong>{{ b.total_paise|inr }}</strong></div>
+  {% if balance > 0 %}<div class="rc-bal">आपली एकूण बाकी: <b>{{ balance|inr }}</b></div>{% endif %}
+  <div class="rc-thanks">धन्यवाद, पुन्हा भेट द्या 🙏</div>
+</section>
+
+<section class="card noprint">
+  <div class="card-head"><h2>{{ ic('print') }} प्रिंट / पाठवा</h2></div>
+  <div class="bk-links" style="margin-top:0">
+    <button class="btn btn-primary" type="button" data-paper="80">{{ ic('print') }} थर्मल ८० mm</button>
+    <button class="btn btn-primary" type="button" data-paper="58">{{ ic('print') }} थर्मल ५८ mm</button>
+    <button class="btn btn-soft" type="button" data-paper="a4">{{ ic('print') }} A4</button>
+    {% if wa %}<a class="btn btn-wa" href="{{ wa }}" target="_blank" rel="noopener">{{ ic('chat') }} WhatsApp वर पाठवा</a>{% endif %}
+  </div>
+  <p class="hint">प्रिंट विंडोत तुमचा प्रिंटर निवडा. थर्मल प्रिंटर ब्लूटूथ/USB ने फोनशी जोडलेला असावा.</p>
+  <form method="post" action="{{ url_for('bill_delete', bid=b.id) }}" style="margin-top:14px"
+        data-confirm="बिल #{{ b.id }} रद्द करायचे? ग्राहकाच्या खात्यातील {{ b.total_paise|inr }} ची उधार नोंदही निघेल.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-danger btn-sm" type="submit">{{ ic('trash') }} बिल रद्द करा</button>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/bill.js', v=asset_v) }}" defer></script>{% endblock %}

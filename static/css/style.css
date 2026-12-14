@@ -442,6 +442,58 @@ input[type=file] { width: 100%; padding: 12px; border: 1.5px dashed #b9d9c9; bor
 .err-list { margin: 10px 0 0; padding-left: 18px; font-size: .9rem; }
 .err-list li { margin-bottom: 4px; }
 
+/* ---------- बिल / वस्तू / स्कॅनर ---------- */
+.btn-gold { color: #4a3600; background: linear-gradient(145deg, #fbf0c9, #f1d77f); border-color: #ebd283; }
+.bill-cta { margin: 10px 0 8px; }
+.bill-cust { margin: 0 0 10px; font-size: 1.05rem; }
+.suggest { list-style: none; margin: 6px 0 0; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--sh-1); max-height: 260px; overflow: auto; }
+.suggest li { display: flex; justify-content: space-between; gap: 10px; padding: 10px; border-radius: 8px; cursor: pointer; }
+.suggest li:hover, .suggest li:focus { background: var(--em-50); outline: none; }
+.cart { display: grid; gap: 10px; }
+.ci { border: 1px solid var(--line); border-radius: 14px; padding: 10px; background: #fff; }
+.ci.pop { animation: rise .35s ease both; }
+.ci.bad { border-color: #d9534f; background: #fff5f5; }
+.ci-top { display: flex; gap: 8px; align-items: center; }
+.ci-top .ci-name { flex: 1; min-width: 0; }
+.ci-mid { display: grid; grid-template-columns: auto auto minmax(80px, 1fr); gap: 8px; align-items: center; margin-top: 8px; }
+.ci input[type=text] { padding: 9px 10px; font-size: 1rem; width: 100%; min-width: 0; }
+.ci-qty { display: flex; align-items: center; gap: 4px; }
+.ci-qty input { width: 58px; text-align: center; }
+.qbtn { width: 34px; height: 36px; border-radius: 10px; border: 1px solid #d3eadf; background: var(--em-50); color: var(--em-900); font-size: 1.2rem; cursor: pointer; }
+.qbtn:active { transform: scale(.94); }
+.ci-x { color: var(--muted); }
+.ci-line { grid-column: 1 / -1; text-align: right; color: var(--em-900); font-size: 1.05rem; }
+.ci-code { display: block; margin-top: 4px; }
+.ci-save { display: block; margin-top: 6px; font-size: .85rem; color: var(--em-800); }
+.cart-total { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 4px 6px; font-size: 1.1rem; }
+.cart-total strong { font-size: 1.6rem; color: var(--em-900); }
+.scan-ov { position: fixed; inset: 0; z-index: 200; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.scan-ov[hidden] { display: none; }
+.scan-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scan-frame { position: relative; width: min(82vw, 380px); aspect-ratio: 16 / 9; border: 3px solid #f1d77f; border-radius: 18px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.55); overflow: hidden; }
+.scan-frame i { position: absolute; left: 0; right: 0; height: 2px; background: #ff5a4f; box-shadow: 0 0 10px #ff5a4f; animation: scanline 1.6s ease-in-out infinite alternate; }
+@keyframes scanline { from { top: 8%; } to { top: 92%; } }
+.scan-status { position: absolute; bottom: 110px; left: 0; right: 0; text-align: center; color: #fff; font-weight: 600; text-shadow: 0 1px 6px #000; }
+.scan-close { position: absolute; bottom: calc(34px + env(safe-area-inset-bottom)); padding: 12px 28px; border-radius: 999px; border: 0; background: #fff; color: #0d3b2c; font: 600 1rem var(--font); cursor: pointer; }
+html.scan-open, html.scan-open body { overflow: hidden; }
+.receipt { max-width: 440px; margin: 0 auto 16px; font-variant-numeric: tabular-nums; }
+.rc-head { text-align: center; display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 1px dashed #aaa; }
+.rc-shop { font-size: 1.2rem; }
+.rc-cust { padding: 8px 0; border-bottom: 1px dashed #aaa; }
+.rc-item { padding: 6px 0; border-bottom: 1px dotted #ddd; }
+.rc-line { display: flex; justify-content: space-between; gap: 8px; color: #333; }
+.rc-total { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0 4px; font-size: 1.1rem; }
+.rc-total strong { font-size: 1.4rem; }
+.rc-bal { padding: 2px 0 8px; }
+.rc-thanks { text-align: center; padding-top: 8px; border-top: 1px dashed #aaa; font-size: .9rem; }
+@media print {
+  body.bill-page .page > *:not(.receipt) { display: none !important; }
+  body.bill-page .receipt { border: 0; box-shadow: none; margin: 0 auto; padding: 0; color: #000; }
+  body[data-paper="80"] .receipt { width: 72mm; max-width: none; font-size: 12px; }
+  body[data-paper="58"] .receipt { width: 52mm; max-width: none; font-size: 11px; }
+  body[data-paper="a4"] .receipt { width: 150mm; max-width: none; font-size: 14px; }
+}
+
 /* ---------- Print ---------- */
 @media print {
   body { background: #fff; font-size: 13px; }

@@ -28,7 +28,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 IST = timezone(timedelta(hours=5, minutes=30))
-ASSET_VERSION = "5"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
+ASSET_VERSION = "6"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
 
 MONTHS_MR = ["जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
              "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"]
@@ -106,6 +106,8 @@ class Customer(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     entries = db.relationship("Entry", backref="customer", cascade="all, delete-orphan",
                               passive_deletes=False, lazy="dynamic")
+    bills = db.relationship("Bill", backref="customer", cascade="all, delete-orphan",
+                            passive_deletes=False, lazy="dynamic")
     __table_args__ = (db.Index("uq_customers_phone", "phone", unique=True),
                       db.Index("uq_customers_page_no", "page_no", unique=True))
 
@@ -119,11 +121,47 @@ class Entry(db.Model):
     amount_paise = db.Column(db.BigInteger, nullable=False)
     entry_date = db.Column(db.Date, nullable=False, default=today_ist, index=True)
     note = db.Column(db.String(200))
+    bill_id = db.Column(db.Integer, index=True)  # बिलातून तयार झालेली उधार नोंद असेल तर
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
     @property
     def signed(self):
         return self.amount_paise if self.kind == "credit" else -self.amount_paise
+
+
+class Product(db.Model):
+    """वस्तू (बारकोडसह किंवा बारकोडशिवाय)."""
+    __tablename__ = "products"
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False, index=True)
+    barcode = db.Column(db.String(32))  # पर्यायी; असेल तर unique
+    price_paise = db.Column(db.BigInteger, nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    __table_args__ = (db.Index("uq_products_barcode", "barcode", unique=True),)
+
+
+class Bill(db.Model):
+    __tablename__ = "bills"
+    id = db.Column(db.Integer, primary_key=True)
+    customer_id = db.Column(db.Integer, db.ForeignKey("customers.id", ondelete="CASCADE"),
+                            nullable=False, index=True)
+    bill_date = db.Column(db.Date, nullable=False, default=today_ist, index=True)
+    total_paise = db.Column(db.BigInteger, nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    items = db.relationship("BillItem", backref="bill", cascade="all, delete-orphan",
+                            order_by="BillItem.id")
+
+
+class BillItem(db.Model):
+    __tablename__ = "bill_items"
+    id = db.Column(db.Integer, primary_key=True)
+    bill_id = db.Column(db.Integer, db.ForeignKey("bills.id", ondelete="CASCADE"),
+                        nullable=False, index=True)
+    name = db.Column(db.String(100), nullable=False)
+    barcode = db.Column(db.String(32))
+    price_paise = db.Column(db.BigInteger, nullable=False)  # या बिलातील (बदललेला असू शकणारा) भाव
+    qty_milli = db.Column(db.BigInteger, nullable=False)    # 1.5 किलो = 1500
+    line_paise = db.Column(db.BigInteger, nullable=False)
 
 
 # --------------------------------------------------------------------------
@@ -293,6 +331,35 @@ def last_page_hint():
     return max(int(v) for v in vals) if vals else None
 
 
+def parse_qty(raw):
+    """'2' / '1.5' / '०.२५०' -> milli-units (2000 / 1500 / 250). 3 दशांशपर्यंत, >0, <=100000."""
+    s_ = (raw if isinstance(raw, str) else str(raw or "")).translate(_DEVANAGARI).replace(",", "").strip()
+    if not re.match(r"^\d{1,6}(\.\d{1,3})?$", s_):
+        return None
+    whole, _, frac = s_.partition(".")
+    q = int(whole) * 1000 + int((frac + "000")[:3])
+    return q if 0 < q <= 100_000_000 else None
+
+
+def fmt_qty(q):
+    """1500 -> '1.5', 2000 -> '2'."""
+    w, f = divmod(int(q), 1000)
+    return str(w) if not f else ("%d.%03d" % (w, f)).rstrip("0")
+
+
+def line_total(price_paise, qty_milli):
+    return (price_paise * qty_milli + 500) // 1000
+
+
+BARCODE_RE = re.compile(r"^[A-Za-z0-9\-\.\$/\+% ]{3,32}$")
+
+
+def parse_barcode(raw):
+    s_ = re.sub(r"\s+", "", (raw or "").translate(_DEVANAGARI))
+    return s_.upper() if s_ and BARCODE_RE.match(s_) else None
+
+
+app.jinja_env.filters["qty"] = fmt_qty
 app.jinja_env.globals["ic"] = lambda name, cls="": Markup(
     '<svg class="ic %s" aria-hidden="true"><use href="#i-%s"/></svg>' % (cls, name))
 
@@ -570,6 +637,9 @@ def entry_new(cid):
 @login_required
 def entry_edit(eid):
     e = db.get_or_404(Entry, eid)
+    if e.bill_id:
+        flash("ही नोंद बिलातून तयार झाली आहे. बिल उघडा – चूक असेल तर बिल रद्द करून नवीन बनवा.", "error")
+        return redirect(url_for("bill_view", bid=e.bill_id))
     if request.method == "POST" and _entry_from_form(e):
         db.session.commit()
         flash("नोंद बदलली.", "success")
@@ -583,10 +653,275 @@ def entry_edit(eid):
 def entry_delete(eid):
     e = db.get_or_404(Entry, eid)
     cid = e.customer_id
+    if e.bill_id:  # बिलाची नोंद काढली तर बिलही रद्द
+        b = db.session.get(Bill, e.bill_id)
+        if b:
+            db.session.delete(b)
     db.session.delete(e)
     db.session.commit()
     flash("नोंद काढली.", "success")
     return redirect(url_for("customer_detail", cid=cid))
+
+
+# --------------------------------------------------------------------------
+# वस्तू (Products)
+# --------------------------------------------------------------------------
+def api_login_required(view):
+    @wraps(view)
+    def wrapped(*a, **kw):
+        if not session.get("uid"):
+            return jsonify(error="login"), 401
+        return view(*a, **kw)
+    return wrapped
+
+
+def _product_json(p):
+    return {"id": p.id, "name": p.name, "barcode": p.barcode or "",
+            "price": inr(p.price_paise, plain=True).replace(",", "")}
+
+
+def _product_from_values(p, name, barcode_raw, price_raw):
+    """(ok, message). p वर मूल्ये भरतो."""
+    name = re.sub(r"\s+", " ", (name or "").strip())
+    price = parse_amount(price_raw)
+    barcode = None
+    if (barcode_raw or "").strip():
+        barcode = parse_barcode(barcode_raw)
+        if not barcode:
+            return False, "बारकोड ३–३२ अक्षरांचा (अंक/अक्षरे) असावा."
+    if not name or len(name) > 100:
+        return False, "वस्तूचे नाव आवश्यक आहे (कमाल १०० अक्षरे)."
+    if price is None:
+        return False, "योग्य किंमत टाका (० पेक्षा जास्त)."
+    if barcode:
+        other = Product.query.filter(Product.barcode == barcode, Product.id != (p.id or 0)).first()
+        if other:
+            return False, "हा बारकोड आधीच “%s” साठी वापरला आहे." % other.name
+    p.name, p.barcode, p.price_paise = name, barcode, price
+    return True, ""
+
+
+@app.route("/products")
+@login_required
+def products():
+    q = request.args.get("q", "").strip()
+    query = Product.query
+    if q:
+        like = "%" + q.replace("%", "").replace("_", "") + "%"
+        query = query.filter(or_(Product.name.ilike(like), Product.barcode.ilike(like)))
+    items = query.order_by(Product.name).limit(300).all()
+    return render_template("products.html", items=items, q=q, total=Product.query.count())
+
+
+@app.route("/products/new", methods=["GET", "POST"])
+@login_required
+def product_new():
+    p = Product()
+    if request.method == "POST":
+        ok_, msg = _product_from_values(p, request.form.get("name"), request.form.get("barcode"),
+                                        request.form.get("price"))
+        if ok_:
+            db.session.add(p)
+            try:
+                db.session.commit()
+                flash("वस्तू जोडली.", "success")
+                return redirect(url_for("products"))
+            except IntegrityError:
+                db.session.rollback()
+                msg = "हा बारकोड नुकताच वापरला गेला आहे."
+        flash(msg, "error")
+    return render_template("product_form.html", p=p, form=request.form, is_new=True,
+                           prefill=request.args.get("barcode", ""))
+
+
+@app.route("/products/<int:pid>/edit", methods=["GET", "POST"])
+@login_required
+def product_edit(pid):
+    p = db.get_or_404(Product, pid)
+    if request.method == "POST":
+        ok_, msg = _product_from_values(p, request.form.get("name"), request.form.get("barcode"),
+                                        request.form.get("price"))
+        if ok_:
+            try:
+                db.session.commit()
+                flash("वस्तू बदलली.", "success")
+                return redirect(url_for("products"))
+            except IntegrityError:
+                db.session.rollback()
+                msg = "हा बारकोड नुकताच वापरला गेला आहे."
+        else:
+            db.session.rollback()
+        flash(msg, "error")
+    return render_template("product_form.html", p=p, form=request.form, is_new=False, prefill="")
+
+
+@app.route("/products/<int:pid>/delete", methods=["POST"])
+@login_required
+def product_delete(pid):
+    p = db.get_or_404(Product, pid)
+    db.session.delete(p)  # जुन्या बिलांवर परिणाम नाही (बिलात नाव/भाव स्वतंत्र साठवले आहेत)
+    db.session.commit()
+    flash("वस्तू काढली.", "success")
+    return redirect(url_for("products"))
+
+
+@app.route("/api/product")
+@api_login_required
+def api_product_lookup():
+    code = parse_barcode(request.args.get("code"))
+    p = Product.query.filter_by(barcode=code).first() if code else None
+    if not p:
+        return jsonify(found=False, code=code or ""), 404
+    return jsonify(found=True, product=_product_json(p))
+
+
+@app.route("/api/products")
+@api_login_required
+def api_product_search():
+    q = request.args.get("q", "").strip().replace("%", "").replace("_", "")
+    if not q:
+        return jsonify(items=[])
+    rows = (Product.query.filter(or_(Product.name.ilike("%" + q + "%"), Product.barcode.ilike(q + "%")))
+            .order_by(Product.name).limit(12).all())
+    return jsonify(items=[_product_json(p) for p in rows])
+
+
+@app.route("/api/product", methods=["POST"])
+@api_login_required
+def api_product_create():
+    p = Product()
+    ok_, msg = _product_from_values(p, request.form.get("name"), request.form.get("barcode"),
+                                    request.form.get("price"))
+    if not ok_:
+        return jsonify(error=msg), 400
+    db.session.add(p)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify(error="हा बारकोड नुकताच वापरला गेला आहे."), 400
+    return jsonify(product=_product_json(p)), 201
+
+
+# --------------------------------------------------------------------------
+# बिल  (बिल = एक उधार नोंद खातेवहीत)
+# --------------------------------------------------------------------------
+MAX_BILL_ITEMS = 100
+
+
+def _parse_cart(raw):
+    """JSON -> (items, error). सर्व रकमा सर्व्हरवर पुन्हा मोजतो; ब्राउझरवर विश्वास नाही."""
+    import json
+    try:
+        data = json.loads(raw or "[]")
+    except ValueError:
+        return None, "बिलाची माहिती वाचता आली नाही. पुन्हा प्रयत्न करा."
+    if not isinstance(data, list) or not data:
+        return None, "बिलात किमान एक वस्तू जोडा."
+    if len(data) > MAX_BILL_ITEMS:
+        return None, "एका बिलात कमाल %d वस्तू." % MAX_BILL_ITEMS
+    items = []
+    for i, it in enumerate(data, 1):
+        if not isinstance(it, dict):
+            return None, "वस्तू %d चुकीची आहे." % i
+        name = re.sub(r"\s+", " ", str(it.get("name", "")).strip())
+        price = parse_amount(str(it.get("price", "")))
+        qty = parse_qty(it.get("qty", ""))
+        if not name or len(name) > 100:
+            return None, "वस्तू %d: नाव आवश्यक आहे." % i
+        if price is None:
+            return None, "वस्तू %d (%s): योग्य किंमत टाका." % (i, name)
+        if qty is None:
+            return None, "वस्तू %d (%s): योग्य संख्या/वजन टाका." % (i, name)
+        barcode = parse_barcode(str(it.get("barcode", ""))) if str(it.get("barcode", "")).strip() else None
+        items.append({"name": name, "barcode": barcode, "price": price, "qty": qty,
+                      "line": line_total(price, qty), "pid": it.get("pid"),
+                      "save_price": bool(it.get("save_price"))})
+    return items, None
+
+
+@app.route("/bill/new", methods=["GET", "POST"])
+@login_required
+def bill_new():
+    cid = request.values.get("cid", type=int)
+    c = db.session.get(Customer, cid) if cid else None
+    if request.method == "POST":
+        if not c:
+            flash("ग्राहक निवडा.", "error")
+        else:
+            items, err = _parse_cart(request.form.get("items"))
+            when = parse_date(request.form.get("bill_date")) or None
+            total = sum(i["line"] for i in items) if items else 0
+            if err:
+                flash(err, "error")
+            elif when is None:
+                flash("योग्य तारीख निवडा.", "error")
+            elif total <= 0 or total >= MAX_PAISE:
+                flash("बिलाची एकूण रक्कम योग्य नाही.", "error")
+            else:
+                b = Bill(customer_id=c.id, bill_date=when, total_paise=total)
+                for i in items:
+                    b.items.append(BillItem(name=i["name"], barcode=i["barcode"], price_paise=i["price"],
+                                            qty_milli=i["qty"], line_paise=i["line"]))
+                db.session.add(b)
+                db.session.flush()
+                db.session.add(Entry(customer_id=c.id, kind="credit", amount_paise=total,
+                                     entry_date=when, bill_id=b.id, note="बिल #%d" % b.id))
+                for i in items:  # 'भाव कायम करा' निवडलेल्या वस्तूंचा catalog भाव बदला
+                    if i["save_price"] and isinstance(i["pid"], int):
+                        p = db.session.get(Product, i["pid"])
+                        if p:
+                            p.price_paise = i["price"]
+                db.session.commit()
+                flash("बिल #%d जतन केले आणि %s च्या खात्यात उधार म्हणून जोडले." % (b.id, c.name), "success")
+                return redirect(url_for("bill_view", bid=b.id))
+    custs = Customer.query.order_by(Customer.name).all() if not c else []
+    return render_template("bill_new.html", c=c, custs=custs, today_iso=today_ist().isoformat())
+
+
+def _bill_text(b):
+    c = b.customer
+    lines = ["*%s*" % SHOP_NAME, "बिल #%d · %s" % (b.id, mdate(b.bill_date)), "ग्राहक: %s" % c.name, ""]
+    for it in b.items:
+        lines.append("%s  %s × %s = %s" % (it.name, fmt_qty(it.qty_milli), inr(it.price_paise, plain=True),
+                                           inr(it.line_paise)))
+    lines += ["", "*एकूण: %s*" % inr(b.total_paise)]
+    bal = (db.session.query(balance_expr()).filter(Entry.customer_id == c.id).scalar()) or 0
+    if bal > 0:
+        lines.append("आपली एकूण बाकी: %s" % inr(bal))
+    lines.append("धन्यवाद 🙏")
+    return "\n".join(lines)
+
+
+@app.route("/bills/<int:bid>")
+@login_required
+def bill_view(bid):
+    b = db.get_or_404(Bill, bid)
+    bal = (db.session.query(balance_expr()).filter(Entry.customer_id == b.customer_id).scalar()) or 0
+    wa = None
+    if b.customer.phone:
+        wa = "https://wa.me/91%s?text=%s" % (b.customer.phone, quote(_bill_text(b)))
+    return render_template("bill_view.html", b=b, c=b.customer, balance=bal, wa=wa)
+
+
+@app.route("/bills/<int:bid>/delete", methods=["POST"])
+@login_required
+def bill_delete(bid):
+    b = db.get_or_404(Bill, bid)
+    cid = b.customer_id
+    Entry.query.filter_by(bill_id=b.id).delete()
+    db.session.delete(b)
+    db.session.commit()
+    flash("बिल रद्द केले आणि खात्यातील उधार नोंदही काढली.", "success")
+    return redirect(url_for("customer_detail", cid=cid))
+
+
+@app.route("/bills")
+@login_required
+def bills():
+    rows = (db.session.query(Bill, Customer).join(Customer, Bill.customer_id == Customer.id)
+            .order_by(Bill.id.desc()).limit(100).all())
+    return render_template("bills.html", rows=rows)
 
 
 # --------------------------------------------------------------------------
@@ -941,6 +1276,8 @@ def manifest():
         "shortcuts": [
             {"name": "नवीन ग्राहक", "url": "/customers/new",
              "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192"}]},
+            {"name": "नवीन बिल", "url": "/bill/new",
+             "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192"}]},
             {"name": "ग्राहक यादी", "url": "/customers",
              "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192"}]},
         ],
@@ -992,6 +1329,15 @@ def init_db():
     except Exception as exc:
         db.session.rollback()
         print("⚠️ page_no कॉलम जोडता आला नाही:", exc, flush=True)
+    try:
+        ecols = {col["name"] for col in inspect(db.engine).get_columns("entries")}
+        if "bill_id" not in ecols:
+            db.session.execute(db.text("ALTER TABLE entries ADD COLUMN bill_id INTEGER"))
+            db.session.commit()
+            print("✅ entries.bill_id कॉलम जोडला", flush=True)
+    except Exception as exc:
+        db.session.rollback()
+        print("⚠️ bill_id कॉलम जोडता आला नाही:", exc, flush=True)
     # जुन्या DB साठी unique index (नवीन DB मध्ये ते आधीच तयार झालेले असतात)
     for idx, col in (("uq_customers_phone", "phone"), ("uq_customers_page_no", "page_no")):
         try:
