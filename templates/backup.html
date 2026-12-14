@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}बॅकअप{% endblock %}
+{% block content %}
+<div class="page-head"><h1>बॅकअप / CSV</h1></div>
+
+{% if report %}
+<section class="card">
+  <div class="card-head"><h2>{{ ic('check') }} अपलोड पूर्ण</h2></div>
+  <div class="report-grid">
+    <div><b>{{ report.new_customers }}</b><small>नवीन ग्राहक</small></div>
+    <div><b>{{ report.added }}</b><small>नवीन नोंदी जोडल्या</small></div>
+    <div><b>{{ report.dup }}</b><small>आधीपासून होत्या (वगळल्या)</small></div>
+    <div><b>{{ report.error_count }}</b><small>चुकीच्या ओळी</small></div>
+  </div>
+  <p class="hint">फाइलमध्ये एकूण {{ report.rows }} ओळी वाचल्या.{% if report.matched %} {{ report.matched }} जुने ग्राहक जुळले.{% endif %}{% if report.filled %} {{ report.filled }} ग्राहकांचा रिकामा पान क्र./मोबाईल भरला.{% endif %}</p>
+  {% if report.error_count %}
+  <div class="bk-warn"><b>खालील ओळी घेतल्या गेल्या नाहीत</b> – फाइलमध्ये दुरुस्त करून पुन्हा अपलोड करा (बाकी ओळी पुन्हा येणार नाहीत, डुप्लिकेट होणार नाही):
+    <ul class="err-list">
+      {% for line, msg in report.errors %}<li>ओळ {{ line }}: {{ msg }}</li>{% endfor %}
+    </ul>
+    {% if report.error_count > report.errors|length %}<p class="hint">…आणि आणखी {{ report.error_count - report.errors|length }} ओळी.</p>{% endif %}
+  </div>
+  {% endif %}
+  <div class="bk-links"><a class="btn btn-primary" href="{{ url_for('customers') }}">{{ ic('users') }} ग्राहक यादी पहा</a></div>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card-head"><h2>{{ ic('download') }} CSV डाउनलोड</h2></div>
+  <div class="bk-stats">
+    <span>ग्राहक: <b>{{ n_customers }}</b></span>
+    <span>नोंदी: <b>{{ n_entries }}</b></span>
+  </div>
+  {% if n_nopage %}<div class="bk-warn">{{ n_nopage }} ग्राहकांचा पान क्रमांक नाही – त्यांना पान क्र. द्या, नाहीतर CSV मधून परत येणार नाहीत.</div>{% endif %}
+  <p class="muted">तारखांचा कालावधी निवडा आणि डाउनलोड करा. <b>पूर्ण बॅकअपसाठी 'सर्व'</b> निवडा.</p>
+  <div class="rchips">
+    <button type="button" class="rchip" data-from="{{ ranges.today[0] }}" data-to="{{ ranges.today[1] }}">आज</button>
+    <button type="button" class="rchip" data-from="{{ ranges.month[0] }}" data-to="{{ ranges.month[1] }}">या महिन्यात</button>
+    <button type="button" class="rchip" data-from="{{ ranges.prev[0] }}" data-to="{{ ranges.prev[1] }}">मागील महिना</button>
+    <button type="button" class="rchip" data-from="{{ ranges.fy[0] }}" data-to="{{ ranges.fy[1] }}">या आर्थिक वर्षात</button>
+    <button type="button" class="rchip on" data-from="" data-to="">सर्व</button>
+  </div>
+  <form method="get" action="{{ url_for('export_entries') }}" data-download>
+    <div class="date-pair">
+      <div class="field"><label for="fromDate"><span>या तारखेपासून</span></label>
+        <input id="fromDate" type="date" name="from" max="{{ today_iso }}"></div>
+      <div class="field"><label for="toDate"><span>या तारखेपर्यंत</span></label>
+        <input id="toDate" type="date" name="to" max="{{ today_iso }}"></div>
+    </div>
+    <p class="hint">तारखा रिकाम्या ठेवल्यास सर्व नोंदी + नोंदी नसलेले ग्राहकही येतात.</p>
+    <button class="btn btn-primary btn-block btn-lg" type="submit">{{ ic('download') }} CSV डाउनलोड करा</button>
+  </form>
+  <div class="bk-links">
+    <a class="btn btn-soft btn-sm" href="{{ url_for('export_dues') }}">{{ ic('download') }} फक्त बाकी यादी</a>
+    <a class="btn btn-soft btn-sm" href="{{ url_for('export_sample') }}">{{ ic('download') }} नमुना फाइल</a>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>{{ ic('upload') }} CSV अपलोड (restore)</h2></div>
+  <p class="muted">डेटाबेस खराब झाला/नवीन केला तर वरून डाउनलोड केलेली CSV फाइल येथे अपलोड करा – ग्राहक आणि नोंदी आपोआप परत येतील.</p>
+  <ul class="hint" style="margin:0 0 12px;padding-left:18px">
+    <li>तीच फाइल पुन्हा अपलोड केली तरी नोंदी दुप्पट होत नाहीत.</li>
+    <li>Excel मध्ये बदल केले असतील तर 'Save As → CSV UTF-8' निवडा.</li>
+    <li>तारीख 2026-04-02 किंवा 02/04/2026 अशी चालते; प्रकार 'उधार' किंवा 'जमा'.</li>
+    <li>कमाल ५ MB / {{ 20000 }} ओळी.</li>
+  </ul>
+  <form method="post" action="{{ url_for('import_csv') }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field"><input type="file" name="file" accept=".csv,text/csv,text/plain" required aria-label="CSV फाइल निवडा"></div>
+    <button class="btn btn-primary btn-block btn-lg" type="submit">{{ ic('upload') }} अपलोड करा आणि नोंदी घाला</button>
+  </form>
+</section>
+{% endblock %}

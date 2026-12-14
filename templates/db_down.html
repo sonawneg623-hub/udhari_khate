@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="mr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>डेटाबेस उपलब्ध नाही – उधारी खाते</title>
+  <meta name="theme-color" content="#0d3b2c">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_v) }}">
+</head>
+<body class="auth-body">
+{% include "_icons.html" %}
+  <main class="auth-wrap">
+    <div class="auth-hero">
+      <span class="auth-mark">{{ ic('offline') }}</span>
+      <h1>डेटाबेस उपलब्ध नाही</h1>
+      <p>अ‍ॅप चालू आहे, पण डेटाबेसशी संपर्क होत नाही</p>
+    </div>
+    <div class="auth-card">
+      <p class="muted">तुमचा डेटा हरवलेला नाही. थोड्या वेळाने पुन्हा प्रयत्न करा – डेटाबेस परत आला की अ‍ॅप आपोआप सुरू होईल. हे पान दर १५ सेकंदांनी स्वतः तपासते.</p>
+      <button class="btn btn-primary btn-block btn-lg" onclick="location.reload()">पुन्हा प्रयत्न करा</button>
+      <p class="muted" style="margin-top:14px;font-size:.85rem">दुकानदार/डेव्हलपरसाठी: Supabase प्रोजेक्ट 'Paused' नाही ना ते तपासा, आणि Render मधील <b>DATABASE_URL</b> बरोबर आहे का पहा. डेटाबेस नवीन/रिकामा असेल तर लॉगिन करून 'बॅकअप' मधून CSV अपलोड करा.</p>
+    </div>
+  </main>
+  <script>setTimeout(function(){ location.reload(); }, 15000);</script>
+</body>
+</html>

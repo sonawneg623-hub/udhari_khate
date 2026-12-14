@@ -42,7 +42,7 @@
         <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep == 'dashboard' }}">{{ ic('home') }}<span>मुख्यपृष्ठ</span>{% if ep == 'dashboard' %}<i class="nav-ind"></i>{% endif %}</a>
         <a href="{{ url_for('customers') }}" class="{{ 'on' if cust_on }}">{{ ic('users') }}<span>ग्राहक</span>{% if cust_on %}<i class="nav-ind"></i>{% endif %}</a>
         <a href="{{ url_for('customer_new') }}" class="nav-fab {{ 'on' if ep == 'customer_new' }}" aria-label="नवीन ग्राहक">{{ ic('plus') }}<span>नवीन ग्राहक</span></a>
-        <a href="{{ url_for('export_dues') }}">{{ ic('download') }}<span>बाकी यादी</span></a>
+        <a href="{{ url_for('backup') }}" class="{{ 'on' if ep in ('backup', 'import_csv') }}">{{ ic('db') }}<span>बॅकअप</span>{% if ep in ('backup', 'import_csv') %}<i class="nav-ind"></i>{% endif %}</a>
         <a href="{{ url_for('change_password') }}" class="{{ 'on' if ep == 'change_password' }}">{{ ic('key') }}<span>पासवर्ड</span>{% if ep == 'change_password' %}<i class="nav-ind"></i>{% endif %}</a>
       </nav>
       <form method="post" action="{{ url_for('logout') }}" class="logout">

@@ -81,11 +81,24 @@
       e.preventDefault();
       return;
     }
+    if (form.hasAttribute && form.hasAttribute("data-download")) return;   // फाइल डाउनलोड: लोडर/disable नको
     var btn = form.querySelector && form.querySelector('button[type="submit"]');
     if (btn && !e.defaultPrevented) {
       setTimeout(function () { btn.disabled = true; }, 0);
     }
     if (!e.defaultPrevented) navStart();
+  });
+
+  // तारखेचे झटपट पर्याय (आज / या महिन्यात / …)
+  document.addEventListener("click", function (e) {
+    var rc = e.target.closest && e.target.closest(".rchip");
+    if (!rc) return;
+    var f = document.getElementById("fromDate"), t = document.getElementById("toDate");
+    if (f && t) {
+      f.value = rc.getAttribute("data-from") || "";
+      t.value = rc.getAttribute("data-to") || "";
+      document.querySelectorAll(".rchip").forEach(function (x) { x.classList.toggle("on", x === rc); });
+    }
   });
 
   document.addEventListener("click", function (e) {

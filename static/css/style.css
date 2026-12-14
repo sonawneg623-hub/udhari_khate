@@ -420,6 +420,28 @@ a, button, input, select, label { touch-action: manipulation; }
   .hero::after { display: none; }
 }
 
+/* ---------- बॅकअप पान ---------- */
+.rchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+.rchip { font: 500 .88rem var(--font); background: var(--em-50); color: var(--em-800); border: 1px solid #d3eadf; border-radius: 999px; padding: 6px 14px; cursor: pointer; transition: background .15s, transform .15s; }
+.rchip:hover { background: var(--em-100); }
+.rchip:active { transform: scale(.96); }
+.rchip.on { background: var(--em-700, #1f8a5f); color: #fff; border-color: transparent; }
+.date-pair { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+.date-pair .field { min-width: 0; }
+.date-pair input[type=date] { width: 100%; min-width: 0; padding-left: 10px; padding-right: 8px; font-size: .95rem; }
+.bk-stats { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+.bk-stats span { background: var(--em-50); border: 1px solid #d3eadf; border-radius: 12px; padding: 8px 12px; font-size: .9rem; }
+.bk-stats b { font-weight: 700; color: var(--em-900); }
+.bk-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.bk-warn { background: #fff7e0; border: 1px solid #ebd283; border-radius: 12px; padding: 10px 12px; margin: 0 0 14px; font-size: .9rem; }
+input[type=file] { width: 100%; padding: 12px; border: 1.5px dashed #b9d9c9; border-radius: 12px; background: var(--em-50); font: inherit; }
+.report-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 10px 0 4px; }
+.report-grid div { background: var(--em-50); border: 1px solid #d3eadf; border-radius: 12px; padding: 10px 12px; }
+.report-grid b { display: block; font-size: 1.35rem; color: var(--em-900); }
+.report-grid small { color: var(--muted); }
+.err-list { margin: 10px 0 0; padding-left: 18px; font-size: .9rem; }
+.err-list li { margin-bottom: 4px; }
+
 /* ---------- Print ---------- */
 @media print {
   body { background: #fff; font-size: 13px; }

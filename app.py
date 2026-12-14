@@ -2,12 +2,15 @@
 
 DATABASE_URL  -> Supabase Postgres (pooler) connection string. Not set -> local SQLite file.
 """
+import codecs
 import csv
 import io
 import os
 import re
 import secrets
+import threading
 import time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from urllib.parse import quote, urlparse
@@ -18,13 +21,14 @@ from flask import (Flask, Response, abort, flash, jsonify, redirect,
 from flask_sqlalchemy import SQLAlchemy
 from markupsafe import Markup
 from sqlalchemy import case, func, inspect, or_
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, InterfaceError, OperationalError
+from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 IST = timezone(timedelta(hours=5, minutes=30))
-ASSET_VERSION = "4"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
+ASSET_VERSION = "5"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
 
 MONTHS_MR = ["जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
              "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"]
@@ -63,7 +67,7 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=IS_PROD,
     PERMANENT_SESSION_LIFETIME=timedelta(days=30),
-    MAX_CONTENT_LENGTH=1024 * 1024,
+    MAX_CONTENT_LENGTH=5 * 1024 * 1024,  # CSV अपलोडसाठी
     # CSS/JS ला ?v=ASSET_VERSION असतो, म्हणून ते ३० दिवस कॅश करणे सुरक्षित (वारंवार उघडताना नेटवर्क विचारणे थांबते)
     SEND_FILE_MAX_AGE_DEFAULT=timedelta(days=30),
 )
@@ -73,7 +77,8 @@ if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql"):
         "pool_recycle": 280,
         "pool_size": 3,
         "max_overflow": 2,
-        "connect_args": {"sslmode": os.environ.get("DB_SSLMODE", "require")},
+        "connect_args": {"sslmode": os.environ.get("DB_SSLMODE", "require"),
+                         "connect_timeout": 8},
     }
 
 SHOP_NAME = os.environ.get("SHOP_NAME", "किराणा दुकान")
@@ -585,21 +590,330 @@ def entry_delete(eid):
 
 
 # --------------------------------------------------------------------------
-# बाकी यादी (CSV) – Excel मध्ये उघडता येते
+# CSV: बाकी यादी, तारखेनुसार डाउनलोड, आणि अपलोड (restore)
 # --------------------------------------------------------------------------
+EXPORT_HEADERS = ["पान क्र.", "नाव", "मोबाईल", "पत्ता", "ग्राहक टीप",
+                  "तारीख", "प्रकार", "रक्कम (₹)", "तपशील"]
+KIND_LABEL = {"credit": "उधार", "payment": "जमा"}
+IMPORT_MAX_ROWS = 20000
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def csv_safe(v):
+    """Excel मध्ये '=...' सूत्र म्हणून चालू नये म्हणून आधी ' लावतो."""
+    v = "" if v is None else str(v)
+    return "'" + v if v.startswith(_FORMULA_START) else v
+
+
+def csv_unsafe(v):
+    """csv_safe उलट: आपणच लावलेला ' काढतो."""
+    return v[1:] if len(v) > 1 and v[0] == "'" and v[1] in "=+-@\t\r" else v
+
+
+def csv_response(rows, filename, headers=EXPORT_HEADERS):
+    out = io.StringIO()
+    out.write("﻿")  # Excel ला मराठी (UTF-8) ओळखण्यासाठी
+    w = csv.writer(out)
+    w.writerow(headers)
+    w.writerows(rows)
+    return Response(out.getvalue(), mimetype="text/csv; charset=utf-8", headers={
+        "Content-Disposition": 'attachment; filename="%s"' % filename})
+
+
 @app.route("/export/dues.csv")
 @login_required
 def export_dues():
     base, bal = customers_with_balance()
-    out = io.StringIO()
-    out.write("﻿")  # Excel ला मराठी (UTF-8) ओळखण्यासाठी
-    w = csv.writer(out)
-    w.writerow(["पान क्र.", "नाव", "मोबाईल", "पत्ता", "बाकी रक्कम (₹)"])
-    for c, b in base.having(bal > 0).order_by(bal.desc()).all():
-        w.writerow([c.page_no or "", c.name, c.phone or "", c.address or "",
-                    inr(b, plain=True).replace(",", "")])
-    return Response(out.getvalue(), mimetype="text/csv; charset=utf-8", headers={
-        "Content-Disposition": "attachment; filename=baki-yadi-%s.csv" % today_ist().isoformat()})
+    rows = [[c.page_no or "", csv_safe(c.name), c.phone or "", csv_safe(c.address),
+             inr(b, plain=True).replace(",", "")]
+            for c, b in base.having(bal > 0).order_by(bal.desc()).all()]
+    return csv_response(rows, "baki-yadi-%s.csv" % today_ist().isoformat(),
+                        ["पान क्र.", "नाव", "मोबाईल", "पत्ता", "बाकी रक्कम (₹)"])
+
+
+def _cust_cells(c):
+    return [c.page_no or "", csv_safe(c.name), c.phone or "", csv_safe(c.address), csv_safe(c.note)]
+
+
+@app.route("/export/entries.csv")
+@login_required
+def export_entries():
+    raw_from, raw_to = request.args.get("from", "").strip(), request.args.get("to", "").strip()
+    d_from, d_to = parse_date(raw_from), parse_date(raw_to)
+    if (raw_from and not d_from) or (raw_to and not d_to):
+        flash("तारीख चुकीची आहे. पुन्हा निवडा.", "error")
+        return redirect(url_for("backup"))
+    if d_from and d_to and d_from > d_to:
+        flash("'पासून' तारीख 'पर्यंत' तारखेपेक्षा नंतरची असू शकत नाही.", "error")
+        return redirect(url_for("backup"))
+    q = (db.session.query(Customer, Entry).join(Entry, Entry.customer_id == Customer.id))
+    if d_from:
+        q = q.filter(Entry.entry_date >= d_from)
+    if d_to:
+        q = q.filter(Entry.entry_date <= d_to)
+    rows = [_cust_cells(c) + [e.entry_date.isoformat(), KIND_LABEL[e.kind],
+                              inr(e.amount_paise, plain=True).replace(",", ""), csv_safe(e.note)]
+            for c, e in q.order_by(Entry.entry_date, Entry.id).all()]
+    if not (d_from or d_to):  # पूर्ण बॅकअप: नोंदी नसलेले ग्राहकही
+        lone = (Customer.query.outerjoin(Entry, Entry.customer_id == Customer.id)
+                .filter(Entry.id.is_(None)).order_by(Customer.id).all())
+        rows += [_cust_cells(c) + ["", "", "", ""] for c in lone]
+        name = "udhari-sarva-%s.csv" % today_ist().isoformat()
+    else:
+        name = "udhari-%s_%s.csv" % (d_from or "suru", d_to or today_ist().isoformat())
+    return csv_response(rows, name)
+
+
+@app.route("/export/sample.csv")
+@login_required
+def export_sample():
+    rows = [["12", "रमेश पाटील", "9876543210", "मेन रोड", "", "2026-04-02", "उधार", "1250.50", "साखर, तेल"],
+            ["12", "रमेश पाटील", "9876543210", "मेन रोड", "", "2026-04-10", "जमा", "500", ""],
+            ["13A", "सुनीता जाधव", "9123456780", "", "", "", "", "", ""]]
+    return csv_response(rows, "udhari-sample.csv")
+
+
+# ----- import helpers -----
+class ImportFail(Exception):
+    pass
+
+
+def _norm_header(h):
+    return re.sub(r"[\s._\-()₹/:]", "", (h or "").replace("﻿", "")).lower()
+
+
+_ALIASES = {
+    "page": ["पान क्र.", "पान क्रमांक", "पान", "पान नं", "page no", "page", "page number", "pageno"],
+    "name": ["नाव", "ग्राहक", "ग्राहकाचे नाव", "name", "customer", "customer name"],
+    "phone": ["मोबाईल", "मोबाइल", "मोबाईल नंबर", "मोबाईल नं", "mobile", "mobile no", "phone", "phone no"],
+    "address": ["पत्ता", "address"],
+    "cnote": ["ग्राहक टीप", "customer note", "cnote"],
+    "date": ["तारीख", "दिनांक", "date"],
+    "kind": ["प्रकार", "type", "kind"],
+    "amount": ["रक्कम", "रक्कम (₹)", "amount", "rs"],
+    "note": ["तपशील", "टीप", "note", "notes", "details", "remark", "remarks"],
+}
+_HEADER_MAP = {_norm_header(a): f for f, al in _ALIASES.items() for a in al}
+_KINDS = {"उधार": "credit", "उधारी": "credit", "credit": "credit", "udhar": "credit",
+          "udhari": "credit", "given": "credit", "debit": "credit",
+          "जमा": "payment", "payment": "payment", "jama": "payment", "paid": "payment",
+          "received": "payment", "pay": "payment"}
+_DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y/%m/%d",
+                 "%d/%m/%y", "%d-%m-%y", "%d.%m.%y", "%d-%b-%Y", "%d-%b-%y", "%d %b %Y")
+
+
+def parse_date_flex(raw):
+    s = (raw or "").translate(_DEVANAGARI).strip()
+    s = re.sub(r"^(\d{4}-\d{2}-\d{2})[ T].*$", r"\1", s)
+    for fmt in _DATE_FORMATS:
+        try:
+            d = datetime.strptime(s, fmt).date()
+        except ValueError:
+            continue
+        return d if 2000 <= d.year <= 2100 else None
+    return None
+
+
+def parse_kind(raw):
+    return _KINDS.get((raw or "").strip().lower())
+
+
+def decode_csv_bytes(data):
+    if not data.strip():
+        raise ImportFail("फाइल रिकामी आहे.")
+    try:
+        if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            return data.decode("utf-16")
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ImportFail("फाइलचे encoding ओळखता आले नाही. Excel मध्ये 'Save As → CSV UTF-8' निवडून "
+                         "पुन्हा सेव्ह करा आणि तीच फाइल अपलोड करा.")
+
+
+def run_import(text):
+    """CSV मधून ग्राहक + नोंदी घालतो. एका commit मध्ये; पुन्हा अपलोड केल्यास डुप्लिकेट होत नाहीत."""
+    rep = {"new_customers": 0, "matched": 0, "filled": 0, "added": 0, "dup": 0,
+           "rows": 0, "error_count": 0, "errors": []}
+
+    def err(line, msg):
+        rep["error_count"] += 1
+        if len(rep["errors"]) < 50:
+            rep["errors"].append((line, msg))
+
+    first = text.split("\n", 1)[0]
+    delim = max(",;\t", key=first.count)
+    try:
+        reader = csv.reader(io.StringIO(text, newline=""), delimiter=delim)
+        rows = []
+        for r in reader:
+            rows.append((reader.line_num, r))
+            if len(rows) > IMPORT_MAX_ROWS + 1:
+                raise ImportFail("फाइलमध्ये %d पेक्षा जास्त ओळी आहेत. दोन भागांत विभागून अपलोड करा."
+                                 % IMPORT_MAX_ROWS)
+    except csv.Error as exc:
+        raise ImportFail("CSV वाचता आली नाही: %s" % exc)
+    if not rows:
+        raise ImportFail("फाइल रिकामी आहे.")
+
+    colmap = {}
+    for i, h in enumerate(rows[0][1]):
+        f = _HEADER_MAP.get(_norm_header(h))
+        if f and f not in colmap:
+            colmap[f] = i
+    if "page" not in colmap or "name" not in colmap:
+        raise ImportFail("पहिल्या ओळीत 'पान क्र.' आणि 'नाव' हे स्तंभ (columns) असणे आवश्यक आहे. "
+                         "नमुना फाइल डाउनलोड करून तसेच ठेवा.")
+
+    def cell(row, f):
+        i = colmap.get(f)
+        return csv_unsafe(row[i].strip()) if i is not None and i < len(row) else ""
+
+    custs = Customer.query.all()
+    by_page = {c.page_no: c for c in custs if c.page_no}
+    by_phone = {c.phone: c for c in custs if c.phone}
+    by_id = {c.id: c for c in custs}
+    existing = Counter()
+    for cid, d, k, amt, note, n in (db.session.query(
+            Entry.customer_id, Entry.entry_date, Entry.kind, Entry.amount_paise, Entry.note, func.count())
+            .group_by(Entry.customer_id, Entry.entry_date, Entry.kind, Entry.amount_paise, Entry.note)):
+        existing[(by_id[cid], d, k, amt, note or "")] += n
+    seen = Counter()
+    touched = set()
+    new_objs = []
+
+    for line, row in rows[1:]:
+        if not any(x.strip() for x in row):
+            continue
+        rep["rows"] += 1
+        page = parse_page_no(cell(row, "page"))
+        if not page:
+            err(line, "पान क्र. रिकामा किंवा चुकीचा (अंक/इंग्रजी अक्षरे, कमाल १०)")
+            continue
+        phone_raw = cell(row, "phone")
+        phone = parse_phone(phone_raw) if phone_raw else None
+        if phone_raw and not phone:
+            err(line, "मोबाईल १० अंकी असावा")
+            continue
+        entry = None
+        d_raw, k_raw, a_raw = cell(row, "date"), cell(row, "kind"), cell(row, "amount")
+        if d_raw or k_raw or a_raw:
+            d, kind, amt = parse_date_flex(d_raw), parse_kind(k_raw), parse_amount(a_raw)
+            note = cell(row, "note")
+            if not d:
+                err(line, "तारीख चुकीची ('%s')" % d_raw[:20])
+            elif not kind:
+                err(line, "प्रकार 'उधार' किंवा 'जमा' असावा ('%s')" % k_raw[:20])
+            elif amt is None:
+                err(line, "रक्कम चुकीची ('%s')" % a_raw[:20])
+            elif len(note) > 200:
+                err(line, "तपशील २०० अक्षरांपेक्षा मोठा आहे")
+            else:
+                entry = (d, kind, amt, note)
+            if entry is None:
+                continue
+
+        c_page = by_page.get(page)
+        c_ph = by_phone.get(phone) if phone else None
+        cust = None
+        if c_page and c_ph and c_page is not c_ph:
+            err(line, "पान %s आणि मोबाईल %s वेगवेगळ्या ग्राहकांचे आहेत" % (page, phone))
+            continue
+        if c_page:
+            cust = c_page
+            if phone and not cust.phone:
+                cust.phone = phone
+                by_phone[phone] = cust
+                rep["filled"] += 1
+        elif c_ph:
+            if c_ph.page_no:
+                err(line, "हा मोबाईल आधीच पान %s च्या ग्राहकाकडे आहे" % c_ph.page_no)
+                continue
+            cust = c_ph
+            cust.page_no = page
+            by_page[page] = cust
+            rep["filled"] += 1
+        else:
+            name = re.sub(r"\s+", " ", cell(row, "name"))
+            address, cnote = cell(row, "address"), cell(row, "cnote")
+            if not name or len(name) > 100:
+                err(line, "नवीन ग्राहकाचे नाव आवश्यक (कमाल १०० अक्षरे)")
+                continue
+            if not phone:
+                err(line, "नवीन ग्राहकासाठी १० अंकी मोबाईल आवश्यक")
+                continue
+            if len(address) > 200 or len(cnote) > 200:
+                err(line, "पत्ता/टीप २०० अक्षरांपेक्षा मोठी आहे")
+                continue
+            cust = Customer(name=name, page_no=page, phone=phone,
+                            address=address or None, note=cnote or None)
+            db.session.add(cust)
+            new_objs.append(cust)
+            by_page[page] = by_phone[phone] = cust
+            rep["new_customers"] += 1
+        if cust.id is not None:
+            touched.add(cust)
+        if entry:
+            d, kind, amt, note = entry
+            key = (cust, d, kind, amt, note)
+            seen[key] += 1
+            if seen[key] > existing[key]:
+                db.session.add(Entry(customer=cust, entry_date=d, kind=kind,
+                                     amount_paise=amt, note=note or None))
+                rep["added"] += 1
+            else:
+                rep["dup"] += 1
+    rep["matched"] = len(touched)
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise ImportFail("डेटाबेसमध्ये साठवताना अडचण आली. काहीही बदलले नाही – थोड्या वेळाने पुन्हा प्रयत्न करा.")
+    return rep
+
+
+def _backup_context(**extra):
+    today = today_ist()
+    m_start = today.replace(day=1)
+    prev_end = m_start - timedelta(days=1)
+    fy_year = today.year if today.month >= 4 else today.year - 1
+    ctx = {
+        "n_customers": db.session.query(func.count(Customer.id)).scalar(),
+        "n_entries": db.session.query(func.count(Entry.id)).scalar(),
+        "n_nopage": db.session.query(func.count(Customer.id)).filter(Customer.page_no.is_(None)).scalar(),
+        "today_iso": today.isoformat(),
+        "ranges": {"today": [today.isoformat()] * 2,
+                   "month": [m_start.isoformat(), today.isoformat()],
+                   "prev": [prev_end.replace(day=1).isoformat(), prev_end.isoformat()],
+                   "fy": [datetime(fy_year, 4, 1).date().isoformat(), today.isoformat()],
+                   "all": ["", ""]},
+    }
+    ctx.update(extra)
+    return ctx
+
+
+@app.route("/backup")
+@login_required
+def backup():
+    return render_template("backup.html", **_backup_context())
+
+
+@app.route("/import", methods=["POST"])
+@login_required
+def import_csv():
+    f = request.files.get("file")
+    data = f.read() if f else b""
+    try:
+        report = run_import(decode_csv_bytes(data))
+    except ImportFail as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("backup"))
+    return render_template("backup.html", **_backup_context(report=report))
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def too_large(_e):
+    flash("फाइल खूप मोठी आहे (कमाल ५ MB). दोन भागांत विभागून अपलोड करा.", "error")
+    return redirect(url_for("backup"))
 
 
 # --------------------------------------------------------------------------
@@ -654,9 +968,12 @@ def offline():
 @app.route("/healthz")
 def healthz():
     try:
+        if not ensure_db():
+            return jsonify(status="db-error"), 503
         db.session.execute(db.text("SELECT 1"))
         return jsonify(status="ok")
     except Exception:
+        db.session.rollback()
         return jsonify(status="db-error"), 503
 
 
@@ -697,8 +1014,54 @@ def init_db():
         db.session.commit()
 
 
-with app.app_context():
-    init_db()
+_DB_READY = False
+_DB_LAST_TRY = 0.0
+_DB_LOCK = threading.Lock()
+
+
+def ensure_db():
+    """DB तयार असल्याची खात्री करतो. DB बंद असेल तर अ‍ॅप crash होत नाही; दर ~५ सेकंदांनी पुन्हा प्रयत्न."""
+    global _DB_READY, _DB_LAST_TRY
+    if _DB_READY:
+        return True
+    with _DB_LOCK:
+        if _DB_READY:
+            return True
+        if time.time() - _DB_LAST_TRY < 5:
+            return False
+        _DB_LAST_TRY = time.time()
+        try:
+            with app.app_context():
+                init_db()
+            _DB_READY = True
+            print("✅ डेटाबेस तयार", flush=True)
+        except Exception as exc:
+            print("⚠️ डेटाबेसशी संपर्क होत नाही:", str(exc).strip().splitlines()[0][:200] if str(exc).strip() else exc,
+                  flush=True)
+            return False
+    return True
+
+
+@app.before_request
+def db_gate():
+    if request.endpoint in (None, "static", "manifest", "service_worker", "offline", "healthz"):
+        return None
+    if not ensure_db():
+        return render_template("db_down.html"), 503
+    return None
+
+
+@app.errorhandler(OperationalError)
+@app.errorhandler(InterfaceError)
+def db_connection_lost(_exc):
+    """चालू असताना DB तुटला (किंवा बदलला) तर: सुरक्षित पान दाखवा आणि पुढच्या request ला पुन्हा init करा."""
+    global _DB_READY
+    db.session.rollback()
+    _DB_READY = False
+    return render_template("db_down.html"), 503
+
+
+ensure_db()  # सुरुवातीला प्रयत्न; अपयश आले तरी अ‍ॅप सुरू राहतो
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=not IS_PROD)
