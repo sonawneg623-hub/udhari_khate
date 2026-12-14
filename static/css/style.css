@@ -494,6 +494,26 @@ html.scan-open, html.scan-open body { overflow: hidden; }
   body[data-paper="a4"] .receipt { width: 150mm; max-width: none; font-size: 14px; }
 }
 
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; background: var(--em-50); border: 1px solid #d3eadf; border-radius: 14px; margin-bottom: 12px; }
+.seg-btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px; border: 0; border-radius: 10px; background: transparent; color: var(--em-800); font: 600 .92rem var(--font); cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
+.seg-btn.on { background: #fff; color: var(--em-900); box-shadow: var(--sh-1); }
+.tabpane[hidden] { display: none; }
+.tabpane:not([hidden]) { animation: rise .25s ease both; }
+.inv-list { list-style: none; margin: 0; padding: 0; max-height: 56vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.inv-list li { display: flex; align-items: center; gap: 10px; padding: 11px 12px; cursor: pointer; border-bottom: 1px solid var(--line); }
+.inv-list li:last-child { border-bottom: 0; }
+.inv-list li:active { background: var(--em-100); }
+.inv-list .inv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.inv-list .inv-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.inv-list .inv-main small { color: var(--muted); }
+.inv-list .inv-price { font-weight: 600; color: var(--em-900); }
+.inv-list .inv-in { min-width: 30px; text-align: center; padding: 3px 9px; border-radius: 999px; background: var(--em-700, #1f8a5f); color: #fff; font-size: .82rem; font-weight: 700; }
+.inv-list .inv-add { width: 34px; height: 34px; border-radius: 50%; border: 1px solid #d3eadf; background: var(--em-50); color: var(--em-900); font-size: 1.2rem; line-height: 1; }
+.cart-bar { position: fixed; left: 12px; right: 12px; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 16px; background: #0d3b2c; color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.25); animation: rise .25s ease both; }
+.cart-bar[hidden] { display: none; }
+.cart-bar strong { color: #f1d77f; }
+@media (min-width: 900px) { .cart-bar { bottom: 24px; max-width: 520px; margin: 0 auto; } }
+
 /* ---------- Print ---------- */
 @media print {
   body { background: #fff; font-size: 13px; }

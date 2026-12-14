@@ -27,8 +27,13 @@
     </div>
   </section>
 
-  <section class="card">
+  <section class="card" id="addCard">
     <div class="card-head"><h2>{{ ic('barcode') }} वस्तू जोडा</h2></div>
+    <div class="seg" role="tablist">
+      <button type="button" class="seg-btn on" role="tab" data-tab="scan">{{ ic('scan') }} स्कॅन / शोध</button>
+      <button type="button" class="seg-btn" role="tab" data-tab="inv">{{ ic('box') }} वस्तू यादी ({{ n_products }})</button>
+    </div>
+    <div id="tabScan" class="tabpane">
     <button type="button" id="scanBtn" class="btn btn-primary btn-block btn-lg">{{ ic('scan') }} कॅमेऱ्याने बारकोड स्कॅन करा</button>
     <div class="field" style="margin-top:12px">
       <input id="codeInput" type="text" autocomplete="off" inputmode="text" placeholder="बारकोड टाका / स्कॅनरने स्कॅन करा, मग Enter">
@@ -50,6 +55,13 @@
       </div>
     </div>
     <button type="button" id="addBlank" class="btn btn-soft btn-sm" style="margin-top:6px">{{ ic('plus') }} सुटी वस्तू (नाव + भाव) जोडा</button>
+    </div>
+    <div id="tabInv" class="tabpane" hidden>
+      <div class="field"><input id="invFilter" type="search" autocomplete="off" placeholder="यादीत शोधा (नाव / बारकोड)"></div>
+      <ul id="invList" class="inv-list"></ul>
+      <p id="invEmpty" class="empty" hidden>वस्तू सापडली नाही. <a href="{{ url_for('product_new') }}">नवीन वस्तू जोडा</a></p>
+      <p class="hint">वस्तूवर दाबून बिलात जोडा. पुन्हा दाबल्यास संख्या +१ होते.</p>
+    </div>
   </section>
 
   <section class="card">
@@ -61,6 +73,7 @@
     <button class="btn btn-primary btn-block btn-lg" type="submit" id="billSave">{{ ic('check') }} बिल जतन करा</button>
   </section>
 </form>
+<div id="cartBar" class="cart-bar" hidden><span><b id="cbCount">0</b> वस्तू · <strong id="cbTotal">₹0</strong></span><button type="button" id="cbGo" class="btn btn-primary btn-sm">बिल पहा ↓</button></div>
 <script>window.__CART__ = {{ (request.form.get('items') or '[]')|tojson }};</script>
 {% endblock %}
 {% block scripts %}

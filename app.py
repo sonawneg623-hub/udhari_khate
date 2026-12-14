@@ -28,7 +28,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 IST = timezone(timedelta(hours=5, minutes=30))
-ASSET_VERSION = "6"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
+ASSET_VERSION = "7"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
 
 MONTHS_MR = ["जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
              "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"]
@@ -778,6 +778,9 @@ def api_product_lookup():
 @app.route("/api/products")
 @api_login_required
 def api_product_search():
+    if request.args.get("all"):  # बिलातील "वस्तू यादी" टॅबसाठी: सर्व वस्तू
+        rows = Product.query.order_by(Product.name).limit(1000).all()
+        return jsonify(items=[_product_json(p) for p in rows])
     q = request.args.get("q", "").strip().replace("%", "").replace("_", "")
     if not q:
         return jsonify(items=[])
@@ -876,7 +879,8 @@ def bill_new():
                 flash("बिल #%d जतन केले आणि %s च्या खात्यात उधार म्हणून जोडले." % (b.id, c.name), "success")
                 return redirect(url_for("bill_view", bid=b.id))
     custs = Customer.query.order_by(Customer.name).all() if not c else []
-    return render_template("bill_new.html", c=c, custs=custs, today_iso=today_ist().isoformat())
+    return render_template("bill_new.html", c=c, custs=custs, today_iso=today_ist().isoformat(),
+                           n_products=Product.query.count())
 
 
 def _bill_text(b):

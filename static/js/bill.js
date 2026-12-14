@@ -84,7 +84,9 @@
   }
 
   function refreshLines() {
-    recompute();
+    var tot = recompute();
+    updateBar(tot);
+    updateInvBadges();
     items.forEach(function (it) {
       var row = cartEl.querySelector('[data-key="' + it.key + '"]');
       if (!row) return;
@@ -213,6 +215,73 @@
   document.getElementById("npOnce").addEventListener("click", function () { newInline(false); });
   document.getElementById("npCancel").addEventListener("click", function () { newBox.hidden = true; });
   document.getElementById("addBlank").addEventListener("click", function () { addItem({}, true); });
+
+  // ---------------- वस्तू यादी (inventory) टॅब ----------------
+  var invAll = null, invList = document.getElementById("invList"), invEmpty = document.getElementById("invEmpty"),
+      invFilter = document.getElementById("invFilter"), cartBar = document.getElementById("cartBar");
+
+  function qtyInCart(p) {
+    var n = 0;
+    items.forEach(function (it) { if (it.pid === p.id) { var q = toMilli(it.qty); n += q ? q / 1000 : 0; } });
+    return n;
+  }
+  function updateBar(total) {
+    if (!cartBar) return;
+    cartBar.hidden = items.length === 0;
+    document.getElementById("cbCount").textContent = String(items.length);
+    document.getElementById("cbTotal").textContent = inr(total);
+  }
+  function updateInvBadges() {
+    if (!invList) return;
+    invList.querySelectorAll("li").forEach(function (li) {
+      var pid = parseInt(li.getAttribute("data-pid"), 10), n = 0;
+      items.forEach(function (it) { if (it.pid === pid) { var q = toMilli(it.qty); n += q ? q / 1000 : 0; } });
+      var badge = li.querySelector(".inv-in"), add = li.querySelector(".inv-add");
+      badge.hidden = !n; add.hidden = !!n;
+      badge.textContent = "×" + (Math.round(n * 1000) / 1000);
+    });
+  }
+  function renderInv() {
+    if (!invAll) return;
+    var q = (invFilter.value || "").trim().toLowerCase();
+    invList.textContent = "";
+    var shown = 0;
+    invAll.forEach(function (p) {
+      if (q && p.name.toLowerCase().indexOf(q) < 0 && (p.barcode || "").toLowerCase().indexOf(q) < 0) return;
+      shown++;
+      var li = el("li"); li.setAttribute("data-pid", p.id); li.tabIndex = 0;
+      var main = el("span", "inv-main"); main.appendChild(el("b", null, p.name));
+      main.appendChild(el("small", null, p.barcode ? "बारकोड " + p.barcode : "बारकोड नाही"));
+      var add = el("button", "inv-add", "+"); add.type = "button"; add.setAttribute("aria-label", "बिलात जोडा");
+      li.appendChild(main); li.appendChild(el("span", "inv-price", "₹" + p.price));
+      li.appendChild(el("span", "inv-in")); li.appendChild(add);
+      li.addEventListener("click", function () { addItem(fromProduct(p)); if (navigator.vibrate) navigator.vibrate(30); });
+      li.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); li.click(); } });
+      invList.appendChild(li);
+    });
+    invEmpty.hidden = shown > 0;
+    updateInvBadges();
+  }
+  function loadInv() {
+    if (invAll) return;
+    jget("/api/products?all=1").then(function (r) {
+      if (r.status === 401) { location.href = "/login"; return; }
+      invAll = (r.body && r.body.items) || [];
+      renderInv();
+    }).catch(function () { invEmpty.textContent = "यादी लोड झाली नाही. पुन्हा प्रयत्न करा."; invEmpty.hidden = false; });
+  }
+  document.querySelectorAll(".seg-btn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var t = b.getAttribute("data-tab");
+      document.querySelectorAll(".seg-btn").forEach(function (x) { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", x === b); });
+      document.getElementById("tabScan").hidden = t !== "scan";
+      document.getElementById("tabInv").hidden = t !== "inv";
+      if (t === "inv") loadInv();
+    });
+  });
+  if (invFilter) invFilter.addEventListener("input", renderInv);
+  var cbGo = document.getElementById("cbGo");
+  if (cbGo) cbGo.addEventListener("click", function () { cartEl.scrollIntoView({ behavior: "smooth", block: "start" }); });
 
   var st;
   search.addEventListener("input", function () {
