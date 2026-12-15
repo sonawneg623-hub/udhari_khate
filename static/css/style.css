@@ -522,3 +522,23 @@ html.scan-open, html.scan-open body { overflow: hidden; }
   .page { padding: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---------- पॅक भाव ---------- */
+.tiers { display: grid; gap: 8px; }
+.tier-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr) auto; gap: 6px; align-items: center; }
+.tier-row input { padding: 9px 8px; font-size: .95rem; width: 100%; min-width: 0; }
+select { width: 100%; padding: 12px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; font: inherit; }
+.sheet-bg { position: fixed; inset: 0; z-index: 150; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; animation: fadein .2s ease both; }
+.sheet { width: min(100%, 520px); background: #fff; border-radius: 22px 22px 0 0; padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); animation: rise .25s ease both; max-height: 80vh; overflow: auto; }
+.sheet h3 { margin: 0 0 4px; font-size: 1.15rem; }
+.sheet .muted { margin: 0 0 12px; }
+.sheet-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.sheet-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; border-radius: 14px; border: 1.5px solid #d3eadf; background: var(--em-50); cursor: pointer; font: inherit; text-align: left; }
+.sheet-opt:active { transform: scale(.97); }
+.sheet-opt b { font-size: 1.1rem; color: var(--em-900); }
+.sheet-opt span { color: var(--muted); font-size: .9rem; }
+.sheet-custom { width: 100%; margin-top: 10px; }
+.inv-tiers { display: block; color: var(--muted); font-size: .8rem; }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
+[hidden] { display: none !important; }

@@ -56,10 +56,12 @@
   var items = [], seq = 0;
 
   function addItem(it, focusQty) {
-    // तोच बारकोड/वस्तू पुन्हा स्कॅन केली तर संख्या +1
+    // तोच बारकोड/वस्तू (आणि तोच पॅक) पुन्हा आला तर संख्या +1
     for (var i = 0; i < items.length; i++) {
       var o = items[i];
-      if ((it.pid && o.pid === it.pid) || (it.barcode && o.barcode === it.barcode)) {
+      var same = it.pid ? (o.pid === it.pid && (o.tier || null) === (it.tier || null))
+                        : (it.barcode && o.barcode === it.barcode);
+      if (same) {
         var q = toMilli(o.qty);
         if (q != null) o.qty = String((q + 1000) / 1000);
         render(o.key);
@@ -67,7 +69,8 @@
       }
     }
     items.push({ key: ++seq, name: it.name || "", barcode: it.barcode || "", price: it.price || "",
-                 qty: it.qty || "1", pid: it.pid || null, catPrice: it.catPrice || "", save: false });
+                 qty: it.qty || "1", pid: it.pid || null, tier: it.tier || null, unit: it.unit || "",
+                 catPrice: it.catPrice || "", save: false });
     render(items[items.length - 1].key, focusQty ? "name" : null);
   }
 
@@ -120,7 +123,10 @@
       var line = el("b", "ci-line", "—");
       mid.appendChild(qty); mid.appendChild(x); mid.appendChild(price); mid.appendChild(line);
       row.appendChild(top); row.appendChild(mid);
-      if (it.barcode) row.appendChild(el("small", "muted ci-code", "बारकोड " + it.barcode));
+      var note = [];
+      if (it.unit) note.push("भाव प्रति " + it.unit);
+      if (it.barcode) note.push("बारकोड " + it.barcode);
+      if (note.length) row.appendChild(el("small", "muted ci-code", note.join(" · ")));
       var sv = el("label", "ci-save"); sv.hidden = true;
       var cb = el("input"); cb.type = "checkbox"; cb.setAttribute("data-f", "save"); cb.checked = !!it.save;
       sv.appendChild(cb); sv.appendChild(document.createTextNode(" हा नवीन भाव कायम करा (वस्तू यादीत)"));
@@ -165,7 +171,41 @@
       codeInput = document.getElementById("codeInput"), results = document.getElementById("prodResults"),
       search = document.getElementById("prodSearch");
 
-  function fromProduct(p) { return { pid: p.id, name: p.name, barcode: p.barcode, price: p.price, catPrice: p.price }; }
+  function fromProduct(p) {
+    return { pid: p.id, name: p.name, barcode: p.barcode, price: p.price, catPrice: p.price,
+             unit: p.unit && p.unit !== "नग" ? p.unit : "" };
+  }
+
+  // पॅक भाव असलेली वस्तू: आधी पर्याय निवडा (½ किलो ₹29 …), नाहीतर थेट जोडा
+  function closeSheet() { var o = document.getElementById("tierSheet"); if (o) o.remove(); }
+  function addProduct(p) {
+    if (!p.tiers || !p.tiers.length) { addItem(fromProduct(p)); return; }
+    closeSheet();
+    var bg = el("div", "sheet-bg"); bg.id = "tierSheet";
+    var sh = el("div", "sheet");
+    sh.appendChild(el("h3", null, p.name));
+    sh.appendChild(el("p", "muted", "किती घ्यायचे? (भाव प्रति " + (p.unit || "नग") + " ₹" + p.price + ")"));
+    var grid = el("div", "sheet-grid");
+    p.tiers.forEach(function (t) {
+      var b = el("button", "sheet-opt"); b.type = "button";
+      b.appendChild(el("b", null, t.label)); b.appendChild(el("span", null, "₹" + t.price));
+      b.addEventListener("click", function () {
+        closeSheet();
+        addItem({ pid: p.id, tier: t.id, name: p.name + " – " + t.label, barcode: p.barcode, price: t.price, qty: "1", catPrice: "" });
+      });
+      grid.appendChild(b);
+    });
+    sh.appendChild(grid);
+    var cu = el("button", "btn btn-soft sheet-custom", "दुसरे वजन/संख्या टाका (₹" + p.price + "/" + (p.unit || "नग") + ")");
+    cu.type = "button";
+    cu.addEventListener("click", function () { closeSheet(); addItem(fromProduct(p)); });
+    sh.appendChild(cu);
+    var cl = el("button", "btn btn-soft sheet-custom", "रद्द"); cl.type = "button"; cl.addEventListener("click", closeSheet);
+    sh.appendChild(cl);
+    bg.appendChild(sh);
+    bg.addEventListener("click", function (e) { if (e.target === bg) closeSheet(); });
+    document.body.appendChild(bg);
+  }
 
   function lookup(code) {
     code = (code || "").trim();
@@ -174,7 +214,7 @@
       if (r.status === 401) { location.href = "/login"; return; }
       if (r.body && r.body.found) {
         newBox.hidden = true;
-        addItem(fromProduct(r.body.product));
+        addProduct(r.body.product);
         codeInput.value = "";
       } else {
         npCode.textContent = r.body.code || code;
@@ -234,8 +274,11 @@
   function updateInvBadges() {
     if (!invList) return;
     invList.querySelectorAll("li").forEach(function (li) {
-      var pid = parseInt(li.getAttribute("data-pid"), 10), n = 0;
-      items.forEach(function (it) { if (it.pid === pid) { var q = toMilli(it.qty); n += q ? q / 1000 : 0; } });
+      var pid = parseInt(li.getAttribute("data-pid"), 10), n = 0, rows = 0, hasTier = false;
+      items.forEach(function (it) {
+        if (it.pid === pid) { var q = toMilli(it.qty); n += q ? q / 1000 : 0; rows++; if (it.tier) hasTier = true; }
+      });
+      if (hasTier || rows > 1) n = rows;
       var badge = li.querySelector(".inv-in"), add = li.querySelector(".inv-add");
       badge.hidden = !n; add.hidden = !!n;
       badge.textContent = "×" + (Math.round(n * 1000) / 1000);
@@ -252,10 +295,11 @@
       var li = el("li"); li.setAttribute("data-pid", p.id); li.tabIndex = 0;
       var main = el("span", "inv-main"); main.appendChild(el("b", null, p.name));
       main.appendChild(el("small", null, p.barcode ? "बारकोड " + p.barcode : "बारकोड नाही"));
+      if (p.tiers && p.tiers.length) main.appendChild(el("small", "inv-tiers", p.tiers.map(function (t) { return t.label + " ₹" + t.price; }).join(" · ")));
       var add = el("button", "inv-add", "+"); add.type = "button"; add.setAttribute("aria-label", "बिलात जोडा");
-      li.appendChild(main); li.appendChild(el("span", "inv-price", "₹" + p.price));
+      li.appendChild(main); li.appendChild(el("span", "inv-price", "₹" + p.price + "/" + (p.unit || "नग")));
       li.appendChild(el("span", "inv-in")); li.appendChild(add);
-      li.addEventListener("click", function () { addItem(fromProduct(p)); if (navigator.vibrate) navigator.vibrate(30); });
+      li.addEventListener("click", function () { addProduct(p); if (navigator.vibrate) navigator.vibrate(30); });
       li.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); li.click(); } });
       invList.appendChild(li);
     });
@@ -298,7 +342,7 @@
         list.forEach(function (p) {
           var li = el("li"); li.tabIndex = 0;
           li.appendChild(el("b", null, p.name)); li.appendChild(el("span", null, "₹" + p.price));
-          li.addEventListener("click", function () { addItem(fromProduct(p)); search.value = ""; results.hidden = true; });
+          li.addEventListener("click", function () { addProduct(p); search.value = ""; results.hidden = true; });
           results.appendChild(li);
         });
         results.hidden = false;
@@ -331,14 +375,14 @@
     });
     if (bad) { alert("लाल रंगातील वस्तूंचे नाव/भाव/संख्या तपासा."); e.preventDefault(); return; }
     itemsField.value = JSON.stringify(items.map(function (it) {
-      return { name: it.name, barcode: it.barcode, price: norm(it.price), qty: norm(it.qty), pid: it.pid, save_price: !!it.save };
+      return { name: it.name, barcode: it.barcode, price: norm(it.price), qty: norm(it.qty), unit: it.unit || "", pid: it.pid, tier: it.tier, save_price: !!it.save };
     }));
   }, true);
 
   // चूक होऊन परत आले तर cart परत भरा
   try {
     var init = JSON.parse(window.__CART__ || "[]");
-    init.forEach(function (x) { addItem({ name: x.name, barcode: x.barcode, price: x.price, qty: x.qty, pid: x.pid }); });
+    init.forEach(function (x) { addItem({ name: x.name, barcode: x.barcode, price: x.price, qty: x.qty, pid: x.pid, tier: x.tier, unit: x.unit }); });
   } catch (e) { /* ignore */ }
   render();
 })();

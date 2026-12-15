@@ -2,17 +2,26 @@
 {% block title %}{{ 'नवीन वस्तू' if is_new else 'वस्तू बदला' }}{% endblock %}
 {% block content %}
 {% set v = form if form else {} %}
+{% set cur_unit = v.get('unit', p.unit or 'नग') %}
 <div class="crumbs"><a href="{{ url_for('products') }}">{{ ic('back') }} सर्व वस्तू</a></div>
 <div class="page-head"><h1>{{ 'नवीन वस्तू' if is_new else 'वस्तू बदला' }}</h1></div>
 <form class="card form" method="post" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="field">
     <label for="pName"><span>वस्तूचे नाव <em>*</em></span></label>
-    <input id="pName" type="text" name="name" maxlength="100" required value="{{ v.get('name', p.name or '') }}" placeholder="उदा. साखर १ किलो">
+    <input id="pName" type="text" name="name" maxlength="100" required value="{{ v.get('name', p.name or '') }}" placeholder="उदा. साखर">
   </div>
-  <div class="field">
-    <label for="pPrice"><span>किंमत (₹) <em>*</em></span></label>
-    <input id="pPrice" type="text" inputmode="decimal" name="price" required value="{{ v.get('price', p.price_paise|amt if p.price_paise else '') }}" placeholder="उदा. 45 किंवा 45.50">
+  <div class="date-pair">
+    <div class="field">
+      <label for="pPrice"><span>भाव (₹) <em>*</em></span></label>
+      <input id="pPrice" type="text" inputmode="decimal" name="price" required value="{{ v.get('price', p.price_paise|amt if p.price_paise else '') }}" placeholder="उदा. 58">
+    </div>
+    <div class="field">
+      <label for="pUnit"><span>प्रति (एकक)</span></label>
+      <select id="pUnit" name="unit">
+        {% for u in units %}<option value="{{ u }}" {{ 'selected' if u == cur_unit }}>{{ u }}</option>{% endfor %}
+      </select>
+    </div>
   </div>
   <div class="field">
     <label for="pCode"><span>बारकोड (पर्यायी)</span></label>
@@ -20,8 +29,29 @@
       <input id="pCode" type="text" name="barcode" maxlength="32" autocomplete="off" value="{{ v.get('barcode', p.barcode or prefill or '') }}" placeholder="पॅकेटवरील बारकोड स्कॅन करा">
       <button type="button" class="mic-btn" data-scan-for-field="barcode" aria-label="बारकोड स्कॅन करा" title="बारकोड स्कॅन करा">{{ ic('scan') }}</button>
     </div>
-    <p class="hint">सुट्या वस्तूंना (भाजी, डाळ-तांदूळ) बारकोड नसतो – रिकामा ठेवा, बिल बनवताना नावाने शोधून जोडता येते.</p>
+    <p class="hint">सुट्या वस्तूंना (भाजी, डाळ-तांदूळ) बारकोड नसतो – रिकामा ठेवा.</p>
   </div>
+
+  <div class="field">
+    <label><span>पॅक भाव (पर्यायी) – प्रमाणानुसार वेगळा भाव</span></label>
+    <p class="hint" style="margin-top:0">उदा. साखर: १ किलो ₹58, ०.५ किलो ₹29, ०.२५ किलो ₹15. बिल बनवताना हे पर्याय एका दाबात निवडता येतात. वरील "भाव" म्हणजे १ एकक (उदा. १ किलो) चा भाव – त्यावरून कोणतेही वजन (उदा. १.३ किलो) बिलात टाकता येते.</p>
+    <div id="tiers" class="tiers">
+      {% set tq = form.getlist('tier_qty') if form else [] %}
+      {% set tp = form.getlist('tier_price') if form else [] %}
+      {% set tl = form.getlist('tier_label') if form else [] %}
+      {% if form %}
+        {% for i in range(tq|length) %}
+        <div class="tier-row"><input type="text" inputmode="decimal" name="tier_qty" value="{{ tq[i] }}" placeholder="प्रमाण (0.5)" aria-label="प्रमाण"><input type="text" inputmode="decimal" name="tier_price" value="{{ tp[i] if i < tp|length }}" placeholder="भाव ₹" aria-label="पॅक भाव"><input type="text" name="tier_label" maxlength="30" value="{{ tl[i] if i < tl|length }}" placeholder="नाव (पर्यायी)" aria-label="पॅक नाव"><button type="button" class="icon-btn icon-danger" data-tier-rm aria-label="काढा">✕</button></div>
+        {% endfor %}
+      {% else %}
+        {% for t in p.tiers %}
+        <div class="tier-row"><input type="text" inputmode="decimal" name="tier_qty" value="{{ t.qty_milli|qty }}" placeholder="प्रमाण (0.5)" aria-label="प्रमाण"><input type="text" inputmode="decimal" name="tier_price" value="{{ t.price_paise|amt }}" placeholder="भाव ₹" aria-label="पॅक भाव"><input type="text" name="tier_label" maxlength="30" value="{{ t.label or '' }}" placeholder="नाव (पर्यायी)" aria-label="पॅक नाव"><button type="button" class="icon-btn icon-danger" data-tier-rm aria-label="काढा">✕</button></div>
+        {% endfor %}
+      {% endif %}
+    </div>
+    <button type="button" id="tierAdd" class="btn btn-soft btn-sm" style="margin-top:8px">{{ ic('plus') }} पॅक भाव जोडा</button>
+  </div>
+
   <div class="actions">
     <button class="btn btn-primary btn-lg" type="submit">{{ ic('check') }} जतन करा</button>
   </div>
@@ -32,5 +62,17 @@
   <button class="btn btn-danger btn-sm" type="submit">{{ ic('trash') }} वस्तू काढा</button>
 </form>
 {% endif %}
+<script>
+(function(){
+  var box=document.getElementById("tiers"), add=document.getElementById("tierAdd");
+  add.addEventListener("click", function(){
+    if (box.children.length >= 10) return;
+    var d=document.createElement("div"); d.className="tier-row";
+    d.innerHTML='<input type="text" inputmode="decimal" name="tier_qty" placeholder="प्रमाण (0.5)" aria-label="प्रमाण"><input type="text" inputmode="decimal" name="tier_price" placeholder="भाव ₹" aria-label="पॅक भाव"><input type="text" name="tier_label" maxlength="30" placeholder="नाव (पर्यायी)" aria-label="पॅक नाव"><button type="button" class="icon-btn icon-danger" data-tier-rm aria-label="काढा">✕</button>';
+    box.appendChild(d); d.firstChild.focus();
+  });
+  box.addEventListener("click", function(e){ var b=e.target.closest("[data-tier-rm]"); if(b) b.parentNode.remove(); });
+})();
+</script>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/scan.js', v=asset_v) }}" defer></script>{% endblock %}

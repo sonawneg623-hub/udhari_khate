@@ -14,7 +14,7 @@
     {% for it in b.items %}
     <div class="rc-item">
       <div class="rc-name">{{ it.name }}</div>
-      <div class="rc-line"><span>{{ it.qty_milli|qty }} × {{ it.price_paise|inr }}</span><b>{{ it.line_paise|inr }}</b></div>
+      <div class="rc-line"><span>{{ it.qty_milli|qty }}{% if it.unit %} {{ it.unit }}{% endif %} × {{ it.price_paise|inr }}</span><b>{{ it.line_paise|inr }}</b></div>
     </div>
     {% endfor %}
   </div>

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}भाव यादी{% endblock %}
+{% block content %}
+{% set prod_on = true %}
+<div class="crumbs"><a href="{{ url_for('products') }}">{{ ic('back') }} सर्व वस्तू</a></div>
+<div class="page-head"><h1>भाव यादी</h1></div>
+
+{% if report %}
+<section class="card">
+  <div class="card-head"><h2>{{ ic('check') }} भाव अपलोड पूर्ण</h2></div>
+  <div class="report-grid">
+    <div><b>{{ report.updated }}</b><small>वस्तूंचे भाव बदलले</small></div>
+    <div><b>{{ report.added }}</b><small>नवीन वस्तू जोडल्या</small></div>
+    <div><b>{{ report.rows }}</b><small>एकूण ओळी</small></div>
+    <div><b>{{ report.error_count }}</b><small>चुकीच्या ओळी</small></div>
+  </div>
+  {% if report.error_count %}
+  <div class="bk-warn"><b>या ओळी घेतल्या गेल्या नाहीत:</b>
+    <ul class="err-list">{% for line, msg in report.errors %}<li>ओळ {{ line }}: {{ msg }}</li>{% endfor %}</ul></div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card-head"><h2>{{ ic('box') }} नमुना किराणा यादी</h2></div>
+  <p class="muted">धान्य, डाळी, तेल, मसाले, सुकामेवा, पॅकेट वस्तू – सुमारे ११० वस्तू मराठीत, अंदाजे भावांसह. किलो/लिटरच्या वस्तूंना ¼, ½, १ किलोचे भाव आपोआप येतात. आधीपासून असलेल्या (त्याच नावाच्या) वस्तू बदलल्या जात नाहीत.</p>
+  <form method="post" action="{{ url_for('products_seed_sample') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-primary btn-block btn-lg" type="submit">{{ ic('plus') }} नमुना यादी जोडा</button>
+  </form>
+  <p class="hint">भाव फक्त सुरुवातीसाठी अंदाजे आहेत (साखर ₹58/किलो). खऱ्या भावांप्रमाणे खाली CSV ने किंवा प्रत्येक वस्तू उघडून बदला.</p>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>{{ ic('download') }} सर्व भाव एकदम बदला (CSV)</h2></div>
+  <ol class="hint" style="padding-left:18px;margin:0 0 12px">
+    <li>खालून सध्याची भाव यादी ({{ total }} वस्तू) CSV म्हणून डाउनलोड करा.</li>
+    <li>Excel/Sheets मध्ये फक्त <b>भाव</b> स्तंभ बदला (किंवा घाऊक विक्रेत्याने दिलेली यादी याच स्वरूपात वापरा).</li>
+    <li>'CSV UTF-8' म्हणून सेव्ह करून खाली अपलोड करा. बारकोड किंवा नावाने वस्तू जुळवून भाव बदलतात; नवीन नावे नवीन वस्तू म्हणून जोडली जातात.</li>
+    <li><b>पॅक भाव</b> स्तंभ: <code>0.25:15|0.5:29|1:58</code> म्हणजे ¼ किलो ₹15, ½ किलो ₹29, १ किलो ₹58. स्तंभ रिकामा ठेवल्यास त्या वस्तूचे पॅक भाव काढले जातात; स्तंभच नसेल तर बदलत नाहीत.</li>
+  </ol>
+  <a class="btn btn-soft btn-block" href="{{ url_for('export_products') }}">{{ ic('download') }} वस्तू/भाव CSV डाउनलोड</a>
+  <form method="post" action="{{ url_for('products_rates_import') }}" enctype="multipart/form-data" style="margin-top:14px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field"><input type="file" name="file" accept=".csv,text/csv,text/plain" required aria-label="भाव CSV निवडा"></div>
+    <button class="btn btn-primary btn-block btn-lg" type="submit">{{ ic('upload') }} भाव अपलोड करा</button>
+  </form>
+  <p class="hint">ही फाइल वस्तूंचा बॅकअप म्हणूनही ठेवा – DB नवीन केल्यास येथून परत अपलोड करता येते.</p>
+</section>
+{% endblock %}

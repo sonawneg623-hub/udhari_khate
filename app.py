@@ -28,7 +28,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 IST = timezone(timedelta(hours=5, minutes=30))
-ASSET_VERSION = "7"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
+ASSET_VERSION = "8"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
 
 MONTHS_MR = ["जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
              "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"]
@@ -135,9 +135,23 @@ class Product(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False, index=True)
     barcode = db.Column(db.String(32))  # पर्यायी; असेल तर unique
-    price_paise = db.Column(db.BigInteger, nullable=False)
+    price_paise = db.Column(db.BigInteger, nullable=False)  # प्रति 1 एकक (unit) भाव
+    unit = db.Column(db.String(20))                         # किलो / लिटर / नग / पॅकेट / डझन
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    tiers = db.relationship("ProductTier", backref="product", cascade="all, delete-orphan",
+                            order_by="ProductTier.qty_milli")
     __table_args__ = (db.Index("uq_products_barcode", "barcode", unique=True),)
+
+
+class ProductTier(db.Model):
+    """ठराविक प्रमाणाचा स्वतंत्र भाव: साखर 1 किलो ₹58, ½ किलो ₹29, ¼ किलो ₹15 …"""
+    __tablename__ = "product_tiers"
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("products.id", ondelete="CASCADE"),
+                           nullable=False, index=True)
+    qty_milli = db.Column(db.BigInteger, nullable=False)   # 500 = अर्धा किलो/लिटर
+    price_paise = db.Column(db.BigInteger, nullable=False)  # त्या प्रमाणाचा एकूण भाव
+    label = db.Column(db.String(30))
 
 
 class Bill(db.Model):
@@ -159,6 +173,7 @@ class BillItem(db.Model):
                         nullable=False, index=True)
     name = db.Column(db.String(100), nullable=False)
     barcode = db.Column(db.String(32))
+    unit = db.Column(db.String(20))
     price_paise = db.Column(db.BigInteger, nullable=False)  # या बिलातील (बदललेला असू शकणारा) भाव
     qty_milli = db.Column(db.BigInteger, nullable=False)    # 1.5 किलो = 1500
     line_paise = db.Column(db.BigInteger, nullable=False)
@@ -675,16 +690,57 @@ def api_login_required(view):
     return wrapped
 
 
+UNITS = ["किलो", "लिटर", "नग", "पॅकेट", "डझन"]
+MAX_TIERS = 10
+
+
+def tier_label_auto(q, unit):
+    if unit == "किलो" and q < 1000:
+        return "%d ग्रॅम" % q
+    if unit == "लिटर" and q < 1000:
+        return "%d मिली" % q
+    return "%s %s" % (fmt_qty(q), unit or "नग")
+
+
+def _tier_json(t, unit):
+    return {"id": t.id, "label": t.label or tier_label_auto(t.qty_milli, unit),
+            "qty": fmt_qty(t.qty_milli), "price": inr(t.price_paise, plain=True).replace(",", "")}
+
+
 def _product_json(p):
-    return {"id": p.id, "name": p.name, "barcode": p.barcode or "",
-            "price": inr(p.price_paise, plain=True).replace(",", "")}
+    return {"id": p.id, "name": p.name, "barcode": p.barcode or "", "unit": p.unit or "नग",
+            "price": inr(p.price_paise, plain=True).replace(",", ""),
+            "tiers": [_tier_json(t, p.unit) for t in p.tiers]}
 
 
-def _product_from_values(p, name, barcode_raw, price_raw):
-    """(ok, message). p वर मूल्ये भरतो."""
+def _parse_tiers(qtys, prices, labels, unit):
+    """फॉर्मच्या याद्या -> ([(qty_milli, price_paise, label)], error). रिकाम्या ओळी वगळतो."""
+    out, seen = [], set()
+    for i, (q_raw, p_raw) in enumerate(zip(qtys, prices), 1):
+        q_raw, p_raw = (q_raw or "").strip(), (p_raw or "").strip()
+        if not q_raw and not p_raw:
+            continue
+        q, pr = parse_qty(q_raw), parse_amount(p_raw)
+        if q is None or pr is None:
+            return None, "पॅक भाव ओळ %d: प्रमाण आणि किंमत दोन्ही योग्य टाका." % i
+        if q in seen:
+            return None, "पॅक भाव: %s हे प्रमाण दोनदा आले आहे." % fmt_qty(q)
+        seen.add(q)
+        label = re.sub(r"\s+", " ", (labels[i - 1] if i - 1 < len(labels) else "").strip())[:30]
+        out.append((q, pr, label or None))
+    if len(out) > MAX_TIERS:
+        return None, "पॅक भाव कमाल %d." % MAX_TIERS
+    return out, None
+
+
+def _product_from_values(p, name, barcode_raw, price_raw, unit_raw=None, tiers=None):
+    """(ok, message). p वर मूल्ये भरतो. tiers=None म्हणजे पॅक भाव बदलू नका."""
     name = re.sub(r"\s+", " ", (name or "").strip())
     price = parse_amount(price_raw)
     barcode = None
+    unit = (unit_raw or "").strip() or None
+    if unit and unit not in UNITS:
+        return False, "एकक यादीतून निवडा."
     if (barcode_raw or "").strip():
         barcode = parse_barcode(barcode_raw)
         if not barcode:
@@ -697,8 +753,15 @@ def _product_from_values(p, name, barcode_raw, price_raw):
         other = Product.query.filter(Product.barcode == barcode, Product.id != (p.id or 0)).first()
         if other:
             return False, "हा बारकोड आधीच “%s” साठी वापरला आहे." % other.name
-    p.name, p.barcode, p.price_paise = name, barcode, price
+    p.name, p.barcode, p.price_paise, p.unit = name, barcode, price, (unit or "नग")
+    if tiers is not None:
+        p.tiers[:] = [ProductTier(qty_milli=q, price_paise=pr, label=lb) for q, pr, lb in tiers]
     return True, ""
+
+
+def _form_tiers(unit):
+    return _parse_tiers(request.form.getlist("tier_qty"), request.form.getlist("tier_price"),
+                        request.form.getlist("tier_label"), unit)
 
 
 @app.route("/products")
@@ -718,8 +781,10 @@ def products():
 def product_new():
     p = Product()
     if request.method == "POST":
-        ok_, msg = _product_from_values(p, request.form.get("name"), request.form.get("barcode"),
-                                        request.form.get("price"))
+        tiers, terr = _form_tiers(request.form.get("unit"))
+        ok_, msg = (False, terr) if terr else _product_from_values(
+            p, request.form.get("name"), request.form.get("barcode"), request.form.get("price"),
+            request.form.get("unit"), tiers)
         if ok_:
             db.session.add(p)
             try:
@@ -730,7 +795,7 @@ def product_new():
                 db.session.rollback()
                 msg = "हा बारकोड नुकताच वापरला गेला आहे."
         flash(msg, "error")
-    return render_template("product_form.html", p=p, form=request.form, is_new=True,
+    return render_template("product_form.html", p=p, form=request.form, is_new=True, units=UNITS,
                            prefill=request.args.get("barcode", ""))
 
 
@@ -739,8 +804,10 @@ def product_new():
 def product_edit(pid):
     p = db.get_or_404(Product, pid)
     if request.method == "POST":
-        ok_, msg = _product_from_values(p, request.form.get("name"), request.form.get("barcode"),
-                                        request.form.get("price"))
+        tiers, terr = _form_tiers(request.form.get("unit"))
+        ok_, msg = (False, terr) if terr else _product_from_values(
+            p, request.form.get("name"), request.form.get("barcode"), request.form.get("price"),
+            request.form.get("unit"), tiers)
         if ok_:
             try:
                 db.session.commit()
@@ -752,7 +819,7 @@ def product_edit(pid):
         else:
             db.session.rollback()
         flash(msg, "error")
-    return render_template("product_form.html", p=p, form=request.form, is_new=False, prefill="")
+    return render_template("product_form.html", p=p, form=request.form, is_new=False, prefill="", units=UNITS)
 
 
 @app.route("/products/<int:pid>/delete", methods=["POST"])
@@ -794,7 +861,7 @@ def api_product_search():
 def api_product_create():
     p = Product()
     ok_, msg = _product_from_values(p, request.form.get("name"), request.form.get("barcode"),
-                                    request.form.get("price"))
+                                    request.form.get("price"), request.form.get("unit"))
     if not ok_:
         return jsonify(error=msg), 400
     db.session.add(p)
@@ -804,6 +871,150 @@ def api_product_create():
         db.session.rollback()
         return jsonify(error="हा बारकोड नुकताच वापरला गेला आहे."), 400
     return jsonify(product=_product_json(p)), 201
+
+
+# --------------------------------------------------------------------------
+# नमुना यादी + भाव यादी (CSV ने भाव एकदम बदला)
+# --------------------------------------------------------------------------
+def _tier_cell(p):
+    return "|".join("%s:%s" % (fmt_qty(t.qty_milli), inr(t.price_paise, plain=True).replace(",", ""))
+                    for t in p.tiers)
+
+
+def _parse_tier_cell(raw):
+    """'0.25:15|0.5:29' -> ([(q, price, None)], error)"""
+    qs, ps = [], []
+    for part in (raw or "").replace(";", "|").split("|"):
+        part = part.strip()
+        if not part:
+            continue
+        q, _, pr = part.partition(":")
+        qs.append(q)
+        ps.append(pr)
+    return _parse_tiers(qs, ps, [], None)
+
+
+def _price_round(unit_price_paise, q_milli):
+    """नमुना पॅक भाव: जवळच्या १ रुपयावर (अर्धा वर)."""
+    return max(100, ((unit_price_paise * q_milli // 1000) + 50) // 100 * 100)
+
+
+@app.route("/products/seed-sample", methods=["POST"])
+@login_required
+def products_seed_sample():
+    from sample_products import SAMPLE, tier_qtys
+    have = {p.name for p in Product.query.with_entities(Product.name)}
+    added = 0
+    for name, unit, price in SAMPLE:
+        if name in have:
+            continue
+        pp = price * 100
+        p = Product(name=name, unit=unit, price_paise=pp)
+        for q in tier_qtys(unit, price):
+            qm = int(round(q * 1000))
+            p.tiers.append(ProductTier(qty_milli=qm, price_paise=pp if qm == 1000 else _price_round(pp, qm)))
+        db.session.add(p)
+        added += 1
+    db.session.commit()
+    flash("%d नमुना वस्तू जोडल्या. हे भाव अंदाजे आहेत – तुमच्या दुकानातील भावांप्रमाणे बदला." % added
+          if added else "नमुना यादीतील सर्व वस्तू आधीच आहेत.", "success")
+    return redirect(url_for("products"))
+
+
+@app.route("/products/rates")
+@login_required
+def products_rates():
+    return render_template("rates.html", total=Product.query.count())
+
+
+@app.route("/export/products.csv")
+@login_required
+def export_products():
+    rows = [[csv_safe(p.name), p.unit or "नग", inr(p.price_paise, plain=True).replace(",", ""),
+             p.barcode or "", _tier_cell(p)] for p in Product.query.order_by(Product.name).all()]
+    return csv_response(rows, "vastu-bhav-%s.csv" % today_ist().isoformat(),
+                        ["नाव", "एकक", "भाव (₹ प्रति एकक)", "बारकोड", "पॅक भाव (प्रमाण:भाव|…)"])
+
+
+_PROD_ALIASES = {
+    "name": ["नाव", "वस्तू", "name", "product", "item"],
+    "unit": ["एकक", "unit"],
+    "price": ["भाव", "भाव (₹ प्रति एकक)", "किंमत", "दर", "price", "rate"],
+    "barcode": ["बारकोड", "barcode", "code"],
+    "tiers": ["पॅक भाव", "पॅक भाव (प्रमाण:भाव|…)", "tiers", "packs"],
+}
+
+
+@app.route("/products/rates/import", methods=["POST"])
+@login_required
+def products_rates_import():
+    f = request.files.get("file")
+    try:
+        text = decode_csv_bytes(f.read() if f else b"")
+        first = text.split("\n", 1)[0]
+        delim = max(",;\t", key=first.count)
+        rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=delim))
+        if len(rows) > 5001:
+            raise ImportFail("कमाल ५००० वस्तू.")
+        prod_map = {_norm_header(a): f for f, al in _PROD_ALIASES.items() for a in al}
+        col = {}
+        for i, h in enumerate(rows[0] if rows else []):
+            fld = prod_map.get(_norm_header(h))
+            if fld and fld not in col:
+                col[fld] = i
+        if "name" not in col or "price" not in col:
+            raise ImportFail("पहिल्या ओळीत 'नाव' आणि 'भाव' स्तंभ आवश्यक आहेत. निर्यात केलेली फाइल वापरा.")
+    except (ImportFail, csv.Error) as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("products_rates"))
+
+    def cell(r, fld):
+        i = col.get(fld)
+        return csv_unsafe(r[i].strip()) if i is not None and i < len(r) else ""
+
+    rep = {"updated": 0, "added": 0, "errors": [], "error_count": 0, "rows": 0}
+    by_code = {p.barcode: p for p in Product.query.filter(Product.barcode.isnot(None))}
+    by_name = {p.name: p for p in Product.query}
+    for ln, r in enumerate(rows[1:], 2):
+        if not any(x.strip() for x in r):
+            continue
+        rep["rows"] += 1
+        name, code_raw = re.sub(r"\s+", " ", cell(r, "name")), cell(r, "barcode")
+        code = parse_barcode(code_raw) if code_raw else None
+        p = by_code.get(code) if code else None
+        p = p or by_name.get(name)
+        new = p is None
+        if new:
+            p = Product()
+        tiers = None
+        if "tiers" in col:
+            tiers, terr = _parse_tier_cell(cell(r, "tiers"))
+            if terr:
+                rep["error_count"] += 1
+                rep["errors"].append((ln, terr))
+                continue
+        ok_, msg = _product_from_values(p, name, code_raw or (p.barcode or ""), cell(r, "price"),
+                                        cell(r, "unit") or p.unit, tiers)
+        if not ok_:
+            rep["error_count"] += 1
+            if len(rep["errors"]) < 50:
+                rep["errors"].append((ln, msg))
+            continue
+        if new:
+            db.session.add(p)
+            rep["added"] += 1
+            by_name[p.name] = p
+            if p.barcode:
+                by_code[p.barcode] = p
+        else:
+            rep["updated"] += 1
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        flash("साठवताना अडचण आली. काहीही बदलले नाही.", "error")
+        return redirect(url_for("products_rates"))
+    return render_template("rates.html", total=Product.query.count(), report=rep)
 
 
 # --------------------------------------------------------------------------
@@ -837,7 +1048,9 @@ def _parse_cart(raw):
         if qty is None:
             return None, "वस्तू %d (%s): योग्य संख्या/वजन टाका." % (i, name)
         barcode = parse_barcode(str(it.get("barcode", ""))) if str(it.get("barcode", "")).strip() else None
-        items.append({"name": name, "barcode": barcode, "price": price, "qty": qty,
+        unit = str(it.get("unit", "")).strip()
+        unit = unit if unit in UNITS else None
+        items.append({"name": name, "barcode": barcode, "unit": unit, "price": price, "qty": qty,
                       "line": line_total(price, qty), "pid": it.get("pid"),
                       "save_price": bool(it.get("save_price"))})
     return items, None
@@ -864,7 +1077,7 @@ def bill_new():
             else:
                 b = Bill(customer_id=c.id, bill_date=when, total_paise=total)
                 for i in items:
-                    b.items.append(BillItem(name=i["name"], barcode=i["barcode"], price_paise=i["price"],
+                    b.items.append(BillItem(name=i["name"], barcode=i["barcode"], unit=i["unit"], price_paise=i["price"],
                                             qty_milli=i["qty"], line_paise=i["line"]))
                 db.session.add(b)
                 db.session.flush()
@@ -887,7 +1100,8 @@ def _bill_text(b):
     c = b.customer
     lines = ["*%s*" % SHOP_NAME, "बिल #%d · %s" % (b.id, mdate(b.bill_date)), "ग्राहक: %s" % c.name, ""]
     for it in b.items:
-        lines.append("%s  %s × %s = %s" % (it.name, fmt_qty(it.qty_milli), inr(it.price_paise, plain=True),
+        lines.append("%s  %s%s × %s = %s" % (it.name, fmt_qty(it.qty_milli), (" " + it.unit) if it.unit else "",
+                                           inr(it.price_paise, plain=True),
                                            inr(it.line_paise)))
     lines += ["", "*एकूण: %s*" % inr(b.total_paise)]
     bal = (db.session.query(balance_expr()).filter(Entry.customer_id == c.id).scalar()) or 0
@@ -1333,6 +1547,16 @@ def init_db():
     except Exception as exc:
         db.session.rollback()
         print("⚠️ page_no कॉलम जोडता आला नाही:", exc, flush=True)
+    for tbl, col in (("products", "unit"), ("bill_items", "unit")):
+        try:
+            cols = {c_["name"] for c_ in inspect(db.engine).get_columns(tbl)}
+            if col not in cols:
+                db.session.execute(db.text("ALTER TABLE %s ADD COLUMN %s VARCHAR(20)" % (tbl, col)))
+                db.session.commit()
+                print("✅ %s.%s कॉलम जोडला" % (tbl, col), flush=True)
+        except Exception as exc:
+            db.session.rollback()
+            print("⚠️ %s.%s कॉलम जोडता आला नाही: %s" % (tbl, col, exc), flush=True)
     try:
         ecols = {col["name"] for col in inspect(db.engine).get_columns("entries")}
         if "bill_id" not in ecols:
