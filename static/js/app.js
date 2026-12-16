@@ -33,12 +33,12 @@
   });
 
   // ---------- पान बदलताना: प्रगती-रेषा + लोडिंग पडदा ----------
-  // टॅप केल्यावर लगेच प्रतिसाद दिसतो. ०.७ सेकंदानंतरही पान आले नाही तर पडदा; ५ सेकंदानंतर "सर्व्हर सुरू होत आहे" संदेश
+  // टॅप केल्यावर लगेच प्रतिसाद दिसतो. ०.७ सेकंदानंतरही पान आले नाही तर पडदा; ५ सेकंदानंतर "थोडा वेळ लागत आहे", २० सेकंदानंतर "सर्व्हर सुरू होत आहे"
   // (Render free सर्व्हर झोपलेला असताना पहिल्यांदा ३०-६० सेकंद लागू शकतात).
   var progress = document.getElementById("navProgress");
   var loader = document.getElementById("loader");
   var loaderText = document.getElementById("loaderText");
-  var tShow = null, tSlow = null;
+  var tShow = null, tSlow = null, tSlow2 = null;
 
   function navStart() {
     if (progress) {
@@ -46,14 +46,17 @@
       void progress.offsetWidth; // animation पुन्हा सुरू करण्यासाठी
       progress.classList.add("run");
     }
-    clearTimeout(tShow); clearTimeout(tSlow);
+    clearTimeout(tShow); clearTimeout(tSlow); clearTimeout(tSlow2);
     tShow = setTimeout(function () { if (loader) loader.hidden = false; }, 700);
     tSlow = setTimeout(function () {
-      if (loaderText) loaderText.textContent = "सर्व्हर सुरू होत आहे… पहिल्यांदा थोडा वेळ लागू शकतो, कृपया थांबा";
+      if (loaderText) loaderText.textContent = "थोडा वेळ लागत आहे… कृपया थांबा";
     }, 5000);
+    tSlow2 = setTimeout(function () {
+      if (loaderText) loaderText.textContent = "सर्व्हर सुरू होत आहे… पहिल्यांदा थोडा वेळ लागू शकतो, कृपया थांबा";
+    }, 20000);
   }
   function navEnd() {
-    clearTimeout(tShow); clearTimeout(tSlow);
+    clearTimeout(tShow); clearTimeout(tSlow); clearTimeout(tSlow2);
     if (progress) progress.classList.remove("run");
     if (loader) loader.hidden = true;
     if (loaderText) loaderText.textContent = "लोड होत आहे…";

@@ -20,6 +20,7 @@ from flask import (Flask, Response, abort, flash, jsonify, redirect,
                    url_for)
 from flask_sqlalchemy import SQLAlchemy
 from markupsafe import Markup
+from sqlalchemy.orm import selectinload
 from sqlalchemy import case, func, inspect, or_
 from sqlalchemy.exc import IntegrityError, InterfaceError, OperationalError
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -28,7 +29,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 IST = timezone(timedelta(hours=5, minutes=30))
-ASSET_VERSION = "8"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
+ASSET_VERSION = "9"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
 
 MONTHS_MR = ["जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
              "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"]
@@ -768,7 +769,7 @@ def _form_tiers(unit):
 @login_required
 def products():
     q = request.args.get("q", "").strip()
-    query = Product.query
+    query = Product.query.options(selectinload(Product.tiers))
     if q:
         like = "%" + q.replace("%", "").replace("_", "") + "%"
         query = query.filter(or_(Product.name.ilike(like), Product.barcode.ilike(like)))
@@ -836,7 +837,7 @@ def product_delete(pid):
 @api_login_required
 def api_product_lookup():
     code = parse_barcode(request.args.get("code"))
-    p = Product.query.filter_by(barcode=code).first() if code else None
+    p = Product.query.options(selectinload(Product.tiers)).filter_by(barcode=code).first() if code else None
     if not p:
         return jsonify(found=False, code=code or ""), 404
     return jsonify(found=True, product=_product_json(p))
@@ -846,12 +847,12 @@ def api_product_lookup():
 @api_login_required
 def api_product_search():
     if request.args.get("all"):  # बिलातील "वस्तू यादी" टॅबसाठी: सर्व वस्तू
-        rows = Product.query.order_by(Product.name).limit(1000).all()
+        rows = Product.query.options(selectinload(Product.tiers)).order_by(Product.name).limit(1000).all()
         return jsonify(items=[_product_json(p) for p in rows])
     q = request.args.get("q", "").strip().replace("%", "").replace("_", "")
     if not q:
         return jsonify(items=[])
-    rows = (Product.query.filter(or_(Product.name.ilike("%" + q + "%"), Product.barcode.ilike(q + "%")))
+    rows = (Product.query.options(selectinload(Product.tiers)).filter(or_(Product.name.ilike("%" + q + "%"), Product.barcode.ilike(q + "%")))
             .order_by(Product.name).limit(12).all())
     return jsonify(items=[_product_json(p) for p in rows])
 
@@ -931,7 +932,7 @@ def products_rates():
 @login_required
 def export_products():
     rows = [[csv_safe(p.name), p.unit or "नग", inr(p.price_paise, plain=True).replace(",", ""),
-             p.barcode or "", _tier_cell(p)] for p in Product.query.order_by(Product.name).all()]
+             p.barcode or "", _tier_cell(p)] for p in Product.query.options(selectinload(Product.tiers)).order_by(Product.name).all()]
     return csv_response(rows, "vastu-bhav-%s.csv" % today_ist().isoformat(),
                         ["नाव", "एकक", "भाव (₹ प्रति एकक)", "बारकोड", "पॅक भाव (प्रमाण:भाव|…)"])
 
@@ -974,7 +975,7 @@ def products_rates_import():
 
     rep = {"updated": 0, "added": 0, "errors": [], "error_count": 0, "rows": 0}
     by_code = {p.barcode: p for p in Product.query.filter(Product.barcode.isnot(None))}
-    by_name = {p.name: p for p in Product.query}
+    by_name = {p.name: p for p in Product.query.options(selectinload(Product.tiers))}
     for ln, r in enumerate(rows[1:], 2):
         if not any(x.strip() for x in r):
             continue
