@@ -37,8 +37,15 @@ def _num_to_milli(s):
     return m if 0 < m <= 100_000_000 else None
 
 
+def _frac(whole, a, b):
+    b = int(b)
+    return str(round(whole + int(a) / b, 3)) if b else "%s/%s" % (a, b)
+
+
 def normalize_line(text):
     t = (text or "").translate(_DEV)
+    t = re.sub(r"(\d+)\s+(\d)\s*/\s*(\d)\b", lambda m: _frac(int(m.group(1)), m.group(2), m.group(3)), t)   # 1 1/2
+    t = re.sub(r"\b(\d)\s*/\s*(\d)\b", lambda m: _frac(0, m.group(1), m.group(2)), t)                         # 1/2
     t = re.sub(r"(\d)\s*([½¼¾])", lambda m: str(int(m.group(1)) + float(_FRACTIONS[m.group(2)])), t)
     for k, v in _FRACTIONS.items():
         t = t.replace(k, v)
@@ -100,7 +107,7 @@ def parse_list_line(text):
                 q, j = wq
                 nxt = toks[j].strip(".").lower() if j < len(toks) else ""
                 strong = tok in ("अर्धा", "अर्ध", "अर्धी", "अर्धे", "पाव", "पाऊण", "सव्वा", "सवा", "दीड", "दिड", "अडीच", "पावणे") or tok.startswith("साडे")
-                if strong or nxt in _UNITS:
+                if strong or nxt in _UNITS or (j >= len(toks) and out):
                     qty, i = q, j
                     if nxt in _UNITS:
                         unit, i = _UNITS[nxt], j + 1
@@ -191,3 +198,84 @@ def auto_pick(cands):
     if top >= 0.99 and second < 0.99:
         return cands[0][0]
     return cands[0][0] if top >= 0.8 and top - second >= 0.08 else None
+
+
+# ---------------- बोललेल्या यादीचे तुकडे ----------------
+_SEP_RE = re.compile(r"[\n,;।|]+|\s(?:आणि|व|मग|नंतर|पुढे|तसेच)\s")
+_STRONG = {"अर्धा", "अर्ध", "अर्धी", "अर्धे", "पाव", "पाऊण", "सव्वा", "सवा", "दीड", "दिड", "अडीच", "पावणे"}
+
+
+def _toks(chunk):
+    t = normalize_line(chunk)
+    out = []
+    for tok in t.split(" "):
+        if not tok or tok in _FILLER:
+            continue
+        m = _NUMUNIT_RE.match(tok)
+        if m and m.group(2).strip(".").lower() in _UNITS:
+            out += [m.group(1), m.group(2)]
+        else:
+            out.append(tok)
+    return out
+
+
+def _is_num(tok):
+    return bool(_NUM_RE.match(tok)) or tok in _WORDS or tok in _STRONG or tok.startswith("साडे")
+
+
+def _is_unit(tok):
+    return tok.strip(".").lower() in _UNITS
+
+
+def _groups(toks):
+    """टोकन -> [('N', [..]), ('U', [..]), ('W', [..])] ; प्रमाण = संख्या + (एकक)"""
+    out, i = [], 0
+    while i < len(toks):
+        tk = toks[i]
+        if _is_num(tk):
+            g = [tk]
+            if tk in ("पावणे", "सव्वा", "सवा") and i + 1 < len(toks) and _is_num(toks[i + 1]):
+                i += 1
+                g.append(toks[i])
+            if i + 1 < len(toks) and _is_unit(toks[i + 1]):
+                i += 1
+                g.append(toks[i])
+            out.append(("N", g))
+        else:
+            out.append(("W", [tk]))
+        i += 1
+    return out
+
+
+def split_voice(text):
+    """एका दमात बोललेली यादी -> ओळी. 'साखर दोन किलो तेल अर्धा लिटर' -> ['साखर दोन किलो', 'तेल अर्धा लिटर'].
+    ओळीत दोनपेक्षा कमी प्रमाण असतील तर ओळ तशीच ठेवतो (टाईप केलेली यादी बिघडत नाही)."""
+    lines = []
+    for chunk in _SEP_RE.split(" " + (text or "") + " "):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        gs = _groups(_toks(chunk))
+        if sum(1 for k, _ in gs if k == "N") < 2:
+            lines.append(chunk)
+            continue
+        qty_first = gs[0][0] == "N"
+        seg, has_n, has_w = [], False, False
+        def flush():
+            nonlocal seg, has_n, has_w
+            if seg:
+                lines.append(" ".join(seg))
+            seg, has_n, has_w = [], False, False
+        for kind, g in gs:
+            if kind == "N":
+                if qty_first and has_n and has_w:
+                    flush()
+                seg += g
+                has_n = True
+                if not qty_first:
+                    flush()
+            else:
+                seg += g
+                has_w = True
+        flush()
+    return lines

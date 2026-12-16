@@ -19,9 +19,5 @@ services:
         value: admin
       - key: ADMIN_PASSWORD      # पहिल्या लॉगिनसाठी; नंतर अ‍ॅपमधून बदला
         sync: false
-      - key: GROQ_API_KEY   # (पर्यायी) फोटो वाचण्यासाठी (Groq) – फक्त Render मध्येच टाका
-        sync: false
-      - key: ANTHROPIC_API_KEY   # (पर्यायी) हस्तलिखित यादीचा फोटो वाचण्यासाठी – फक्त Render मध्येच टाका, चॅट/GitHub वर कधीही नाही
-        sync: false
       - key: SHOP_NAME
         value: किराणा दुकान

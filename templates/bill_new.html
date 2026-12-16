@@ -8,6 +8,8 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="items" id="itemsField">
   <input type="hidden" name="cid" id="cidField" value="{{ c.id if c else '' }}">
+  <input type="hidden" name="payment" id="payField" value="">
+  <input type="hidden" name="print" id="printField" value="">
 
   <section class="card">
     {% if c %}
@@ -29,10 +31,10 @@
 
   <section class="card" id="addCard">
     <div class="card-head"><h2>{{ ic('barcode') }} वस्तू जोडा</h2></div>
-    <div class="seg" role="tablist">
+    <div class="seg seg-grid" role="tablist">
       <button type="button" class="seg-btn on" role="tab" data-tab="scan">{{ ic('scan') }} स्कॅन/शोध</button>
       <button type="button" class="seg-btn" role="tab" data-tab="inv">{{ ic('box') }} वस्तू ({{ n_products }})</button>
-      <button type="button" class="seg-btn" role="tab" data-tab="list">{{ ic('book') }} फोटो यादी</button>
+      <button type="button" class="seg-btn" role="tab" data-tab="list">{{ ic('mic') }} बोला</button>
     </div>
     <div id="tabScan" class="tabpane">
     <button type="button" id="scanBtn" class="btn btn-primary btn-block btn-lg">{{ ic('scan') }} कॅमेऱ्याने बारकोड स्कॅन करा</button>
@@ -55,22 +57,25 @@
         <button type="button" id="npCancel" class="btn btn-soft btn-sm">रद्द</button>
       </div>
     </div>
-    <button type="button" id="addBlank" class="btn btn-soft btn-sm" style="margin-top:6px">{{ ic('plus') }} सुटी वस्तू (नाव + भाव) जोडा</button>
+    <div class="bk-links">
+      <button type="button" id="newProdBtn" class="btn btn-soft btn-sm">{{ ic('plus') }} नवीन वस्तू साठवा (भाव + प्रकार)</button>
+      <button type="button" id="addBlank" class="btn btn-soft btn-sm">{{ ic('plus') }} सुटी वस्तू (फक्त या बिलासाठी)</button>
+    </div>
     </div>
     <div id="tabList" class="tabpane" hidden>
-      <p class="muted">ग्राहकाने हाताने लिहिलेल्या यादीचा फोटो काढा – वस्तू आणि प्रमाण आपोआप वाचले जाईल. मग प्रत्येक वस्तू <b>मिळाली</b> की <b>उपलब्ध नाही → पर्यायी</b> ते ठरवून बिलात जोडा.</p>
-      <div class="bk-links" style="margin-top:0">
-        <label class="btn btn-primary" for="listCam">{{ ic('scan') }} फोटो काढा</label>
-        <label class="btn btn-soft" for="listGal">गॅलरीतून निवडा</label>
+      <p class="muted">माइक दाबा आणि ग्राहकाची यादी मराठीत बोला – उदा. <b>“साखर दोन किलो, तेल अर्धा लिटर, माचिस पाच”</b>. बोलून झाल्यावर माइक पुन्हा दाबा. मग प्रत्येक वस्तू <b>मिळाली</b> की <b>उपलब्ध नाही → पर्यायी</b> ते ठरवा.</p>
+      <button type="button" id="voiceBtn" class="voice-btn" aria-pressed="false">
+        <span class="voice-ic">{{ ic('mic') }}</span><span id="voiceLbl">बोलायला सुरू करा</span>
+      </button>
+      <p id="voiceLive" class="voice-live" aria-live="polite" hidden></p>
+      <div class="field" style="margin-top:12px">
+        <label for="listText"><span>बोललेली / टाईप केलेली यादी (दुरुस्त करता येते)</span></label>
+        <textarea id="listText" rows="4" placeholder="साखर 2 किलो&#10;तूर डाळ अर्धा किलो&#10;शेंगदाणा तेल 1 लिटर"></textarea>
       </div>
-      <input id="listCam" type="file" accept="image/*" capture="environment" hidden>
-      <input id="listGal" type="file" accept="image/*" hidden>
-      <details class="list-type" style="margin-top:12px">
-        <summary>किंवा यादी टाईप / पेस्ट करा</summary>
-        <textarea id="listText" rows="5" placeholder="साखर 2 किलो&#10;तूर डाळ अर्धा किलो&#10;शेंगदाणा तेल 1 लिटर"></textarea>
-        <button type="button" id="listRead" class="btn btn-soft btn-sm" style="margin-top:8px">यादी वाचा</button>
-      </details>
-      <p class="hint">फोटो वाचण्यासाठी AI वाचन सेवेकडे (Groq) पाठवला जातो; तुमच्या अ‍ॅपमध्ये साठवला जात नाही. वाचलेले नेहमी तपासा.</p>
+      <div class="bk-links" style="margin-top:0">
+        <button type="button" id="listRead" class="btn btn-primary btn-sm">{{ ic('check') }} यादी वाचा / जुळवा</button>
+        <button type="button" id="listClear" class="btn btn-soft btn-sm">पुसा</button>
+      </div>
       <p id="listStatus" class="muted" role="status"></p>
       <div id="listReview" hidden>
         <div id="lrRows" class="lr-rows"></div>
@@ -91,8 +96,8 @@
     <div id="cart" class="cart"></div>
     <p id="cartEmpty" class="empty">अजून वस्तू नाही. वरून स्कॅन करा किंवा नाव शोधा.</p>
     <div class="cart-total"><span>एकूण</span><strong id="cartTotal">₹0</strong></div>
-    <p class="hint">भाव चुकला/बदलला असेल तर थेट भाव बदला. हे बिल ग्राहकाच्या खात्यात <b>उधार</b> म्हणून जोडले जाईल.</p>
-    <button class="btn btn-primary btn-block btn-lg" type="submit" id="billSave">{{ ic('check') }} बिल जतन करा</button>
+    <p class="hint">भाव किंवा वजन बदलायचे असेल तर थेट बदला (उदा. १४९ ग्रॅम: एकक “ग्रॅम” निवडून १४९ टाका). पुढच्या पायरीत शेवटची तपासणी करून <b>उधारीमध्ये जोडा</b> किंवा <b>रोख दिले</b> निवडा.</p>
+    <button class="btn btn-primary btn-block btn-lg" type="button" id="billSave">{{ ic('check') }} अंतिम तपासणी करा →</button>
   </section>
 </form>
 <div id="cartBar" class="cart-bar" hidden><span><b id="cbCount">0</b> वस्तू · <strong id="cbTotal">₹0</strong></span><button type="button" id="cbGo" class="btn btn-primary btn-sm">बिल पहा ↓</button></div>

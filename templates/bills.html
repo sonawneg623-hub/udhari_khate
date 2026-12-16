@@ -7,8 +7,8 @@
   <ul class="list">
     {% for b, c in rows %}
     <li><a class="row" href="{{ url_for('bill_view', bid=b.id) }}">
-      <span class="row-main"><b>बिल #{{ b.id }} · {{ c.name }}</b><small class="muted">{{ b.bill_date|mdate }}</small></span>
-      <span class="amount amount-due">{{ b.total_paise|inr }}</span>
+      <span class="row-main"><b>बिल #{{ b.id }} · {{ c.name }} {% if b.payment == 'cash' %}<span class="pay-tag pay-cash">रोख</span>{% else %}<span class="pay-tag pay-credit">उधार</span>{% endif %}</b><small class="muted">{{ b.bill_date|mdate }}</small></span>
+      <span class="amount {{ 'amount-ok' if b.payment == 'cash' else 'amount-due' }}">{{ b.total_paise|inr }}</span>
     </a></li>
     {% endfor %}
   </ul>

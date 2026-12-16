@@ -72,4 +72,17 @@
   <p class="empty">या ग्राहकाची अजून कोणतीही नोंद नाही. वरून “उधार नोंदवा” दाबा.</p>
   {% endif %}
 </section>
+{% if cash_bills %}
+<section class="card noprint">
+  <div class="card-head"><h2>{{ ic('receipt') }} रोख बिले <small class="muted">(खात्यात उधार नाही)</small></h2></div>
+  <ul class="list">
+    {% for b in cash_bills %}
+    <li><a class="row" href="{{ url_for('bill_view', bid=b.id) }}">
+      <span class="row-main"><b>बिल #{{ b.id }}</b><small class="muted">{{ b.bill_date|mdate }}</small></span>
+      <span class="amount amount-ok">{{ b.total_paise|inr }}</span>
+    </a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% endblock %}

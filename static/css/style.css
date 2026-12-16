@@ -494,7 +494,7 @@ html.scan-open, html.scan-open body { overflow: hidden; }
   body[data-paper="a4"] .receipt { width: 150mm; max-width: none; font-size: 14px; }
 }
 
-.seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; padding: 4px; background: var(--em-50); border: 1px solid #d3eadf; border-radius: 14px; margin-bottom: 12px; }
+.seg.seg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; padding: 4px; background: var(--em-50); border: 1px solid #d3eadf; border-radius: 14px; margin-bottom: 12px; }
 .seg-btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px; border: 0; border-radius: 10px; background: transparent; color: var(--em-800); font: 600 .92rem var(--font); cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
 .seg-btn.on { background: #fff; color: var(--em-900); box-shadow: var(--sh-1); }
 .tabpane[hidden] { display: none; }
@@ -565,3 +565,45 @@ select { width: 100%; padding: 12px; border: 1.5px solid var(--line); border-rad
 .lr-st .seg-btn.on { background: #fff; border-color: var(--em-700, #1f8a5f); }
 .list-type summary { cursor: pointer; color: var(--em-800); font-weight: 600; }
 .list-type textarea { width: 100%; margin-top: 8px; padding: 10px; border: 1.5px solid var(--line); border-radius: 12px; font: inherit; }
+
+/* ---------- बोलून यादी ---------- */
+.voice-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 16px; border: 0; border-radius: 18px; cursor: pointer; font: 700 1.05rem var(--font); color: #fff; background: linear-gradient(135deg, var(--em-800, #14684a), var(--em-900, #0d3b2c)); box-shadow: 0 6px 16px rgba(13,59,44,.25); transition: transform .15s, box-shadow .2s; }
+.voice-btn:active { transform: scale(.98); }
+.voice-btn .voice-ic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.18); }
+.voice-btn .ic { width: 22px; height: 22px; }
+.voice-btn.on { background: linear-gradient(135deg, #c0392b, #8e2418); animation: voicepulse 1.3s ease-in-out infinite; }
+@keyframes voicepulse { 0%,100% { box-shadow: 0 0 0 0 rgba(192,57,43,.45); } 50% { box-shadow: 0 0 0 12px rgba(192,57,43,0); } }
+.voice-live { margin: 8px 2px 0; min-height: 1.4em; color: var(--muted); font-style: italic; }
+#listText { width: 100%; padding: 10px; border: 1.5px solid var(--line); border-radius: 12px; font: inherit; resize: vertical; }
+
+/* ---------- वजन एकक, नवीन वस्तू, अंतिम तपासणी ---------- */
+.ci-unit { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: .9rem; flex-wrap: wrap; }
+.ci-unit select { width: auto; padding: 6px 10px; border-radius: 10px; font-size: .92rem; }
+.lr-price { width: 110px !important; }
+.lr-newprod { justify-self: start; }
+.sheet.sheet-lg { max-height: 92vh; }
+.sheet-sub { margin: 14px 0 6px; font-size: .98rem; }
+.var-rows { display: grid; gap: 8px; margin: 8px 0; }
+.var-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto; gap: 6px; align-items: center; }
+.var-row input, .var-row select { padding: 9px 8px; font-size: .95rem; width: 100%; min-width: 0; }
+.pay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.pay-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 8px; border: 0; border-radius: 16px; cursor: pointer; color: #fff; font: inherit; text-align: center; box-shadow: var(--sh-1); transition: transform .12s; }
+.pay-btn:active { transform: scale(.97); }
+.pay-btn:disabled { opacity: .6; }
+.pay-btn b { font-size: 1.1rem; }
+.pay-btn small { opacity: .9; font-size: .78rem; }
+.pay-btn.pay-credit { background: linear-gradient(135deg, #d9822b, #b4531a); }
+.pay-btn.pay-cash { background: linear-gradient(135deg, var(--em-700, #1f8a5f), var(--em-900, #0d3b2c)); }
+.pay-tag { display: inline-block; padding: 1px 9px; border-radius: 999px; font: 700 .72rem var(--font); vertical-align: 2px; }
+.pay-tag.pay-cash { background: #dff3e8; color: #0d6b3f; }
+.pay-tag.pay-credit { background: #fbe7d3; color: #9a4a10; }
+.rc-paid { padding: 4px 0 8px; font-weight: 700; }
+@media (min-width: 700px) {
+  .sheet-bg { align-items: center; }
+  .sheet { border-radius: 22px; width: min(100%, 560px); }
+  .sheet.sheet-lg { width: min(100%, 640px); }
+}
+@media (max-width: 380px) { .pay-grid { grid-template-columns: 1fr; } }
+.sheet-foot { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); margin: 8px -16px calc(-18px - env(safe-area-inset-bottom)); padding: 10px 16px calc(18px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -8px 16px rgba(0,0,0,.05); }
+.sheet-foot .cart-total { margin: 0 0 6px; }
+.sheet-foot .field { margin-bottom: 4px; }
