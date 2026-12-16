@@ -30,8 +30,9 @@
   <section class="card" id="addCard">
     <div class="card-head"><h2>{{ ic('barcode') }} वस्तू जोडा</h2></div>
     <div class="seg" role="tablist">
-      <button type="button" class="seg-btn on" role="tab" data-tab="scan">{{ ic('scan') }} स्कॅन / शोध</button>
-      <button type="button" class="seg-btn" role="tab" data-tab="inv">{{ ic('box') }} वस्तू यादी ({{ n_products }})</button>
+      <button type="button" class="seg-btn on" role="tab" data-tab="scan">{{ ic('scan') }} स्कॅन/शोध</button>
+      <button type="button" class="seg-btn" role="tab" data-tab="inv">{{ ic('box') }} वस्तू ({{ n_products }})</button>
+      <button type="button" class="seg-btn" role="tab" data-tab="list">{{ ic('book') }} फोटो यादी</button>
     </div>
     <div id="tabScan" class="tabpane">
     <button type="button" id="scanBtn" class="btn btn-primary btn-block btn-lg">{{ ic('scan') }} कॅमेऱ्याने बारकोड स्कॅन करा</button>
@@ -55,6 +56,27 @@
       </div>
     </div>
     <button type="button" id="addBlank" class="btn btn-soft btn-sm" style="margin-top:6px">{{ ic('plus') }} सुटी वस्तू (नाव + भाव) जोडा</button>
+    </div>
+    <div id="tabList" class="tabpane" hidden>
+      <p class="muted">ग्राहकाने हाताने लिहिलेल्या यादीचा फोटो काढा – वस्तू आणि प्रमाण आपोआप वाचले जाईल. मग प्रत्येक वस्तू <b>मिळाली</b> की <b>उपलब्ध नाही → पर्यायी</b> ते ठरवून बिलात जोडा.</p>
+      <div class="bk-links" style="margin-top:0">
+        <label class="btn btn-primary" for="listCam">{{ ic('scan') }} फोटो काढा</label>
+        <label class="btn btn-soft" for="listGal">गॅलरीतून निवडा</label>
+      </div>
+      <input id="listCam" type="file" accept="image/*" capture="environment" hidden>
+      <input id="listGal" type="file" accept="image/*" hidden>
+      <details class="list-type" style="margin-top:12px">
+        <summary>किंवा यादी टाईप / पेस्ट करा</summary>
+        <textarea id="listText" rows="5" placeholder="साखर 2 किलो&#10;तूर डाळ अर्धा किलो&#10;शेंगदाणा तेल 1 लिटर"></textarea>
+        <button type="button" id="listRead" class="btn btn-soft btn-sm" style="margin-top:8px">यादी वाचा</button>
+      </details>
+      <p class="hint">फोटो वाचण्यासाठी AI वाचन सेवेकडे (Groq) पाठवला जातो; तुमच्या अ‍ॅपमध्ये साठवला जात नाही. वाचलेले नेहमी तपासा.</p>
+      <p id="listStatus" class="muted" role="status"></p>
+      <div id="listReview" hidden>
+        <div id="lrRows" class="lr-rows"></div>
+        <p id="lrSummary" class="hint"></p>
+        <button type="button" id="lrAdd" class="btn btn-primary btn-block btn-lg">{{ ic('check') }} बिलात जोडा</button>
+      </div>
     </div>
     <div id="tabInv" class="tabpane" hidden>
       <div class="field"><input id="invFilter" type="search" autocomplete="off" placeholder="यादीत शोधा (नाव / बारकोड)"></div>

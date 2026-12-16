@@ -494,7 +494,7 @@ html.scan-open, html.scan-open body { overflow: hidden; }
   body[data-paper="a4"] .receipt { width: 150mm; max-width: none; font-size: 14px; }
 }
 
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; background: var(--em-50); border: 1px solid #d3eadf; border-radius: 14px; margin-bottom: 12px; }
+.seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; padding: 4px; background: var(--em-50); border: 1px solid #d3eadf; border-radius: 14px; margin-bottom: 12px; }
 .seg-btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px; border: 0; border-radius: 10px; background: transparent; color: var(--em-800); font: 600 .92rem var(--font); cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
 .seg-btn.on { background: #fff; color: var(--em-900); box-shadow: var(--sh-1); }
 .tabpane[hidden] { display: none; }
@@ -542,3 +542,26 @@ select { width: 100%; padding: 12px; border: 1.5px solid var(--line); border-rad
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 
 [hidden] { display: none !important; }
+
+/* ---------- हस्तलिखित यादी तपासणी ---------- */
+.lr-rows { display: grid; gap: 12px; margin-top: 10px; }
+.lr { border: 1px solid var(--line); border-radius: 16px; padding: 12px; background: #fff; display: grid; gap: 8px; }
+.lr.lr-alt { border-color: #ebd283; background: #fffdf3; }
+.lr.lr-skip { opacity: .6; background: #f7f7f7; }
+.lr.bad { border-color: #d9534f; background: #fff5f5; }
+.lr-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.lr-prod b { font-size: 1.05rem; color: var(--em-900); }
+.lr-nomatch { color: #b3261e; font-weight: 600; }
+.lr-altnote { margin: 0; font-weight: 600; color: #7a5b00; }
+.lr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lr-search { position: relative; }
+.lr-search input, .lr-custom input, .lr-qty input { padding: 9px 10px; font-size: .95rem; width: 100%; min-width: 0; }
+.lr-qty { display: flex; align-items: center; gap: 8px; }
+.lr-qty input { width: 90px; text-align: center; }
+.lr-qty .lr-line { margin-left: auto; font-size: 1.1rem; color: var(--em-900); }
+.lr-warn { color: #8a5a00; }
+.lr-st { display: grid; grid-template-columns: 1fr 1.4fr; gap: 6px; }
+.lr-st .seg-btn { border: 1px solid #d3eadf; background: var(--em-50); }
+.lr-st .seg-btn.on { background: #fff; border-color: var(--em-700, #1f8a5f); }
+.list-type summary { cursor: pointer; color: var(--em-800); font-weight: 600; }
+.list-type textarea { width: 100%; margin-top: 8px; padding: 10px; border: 1.5px solid var(--line); border-radius: 12px; font: inherit; }

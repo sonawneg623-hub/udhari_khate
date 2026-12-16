@@ -55,9 +55,9 @@
       cidField = document.getElementById("cidField");
   var items = [], seq = 0;
 
-  function addItem(it, focusQty) {
+  function addItem(it, focusQty, noMerge) {
     // तोच बारकोड/वस्तू (आणि तोच पॅक) पुन्हा आला तर संख्या +1
-    for (var i = 0; i < items.length; i++) {
+    for (var i = 0; !noMerge && i < items.length; i++) {
       var o = items[i];
       var same = it.pid ? (o.pid === it.pid && (o.tier || null) === (it.tier || null))
                         : (it.barcode && o.barcode === it.barcode);
@@ -320,6 +320,7 @@
       document.querySelectorAll(".seg-btn").forEach(function (x) { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", x === b); });
       document.getElementById("tabScan").hidden = t !== "scan";
       document.getElementById("tabInv").hidden = t !== "inv";
+      document.getElementById("tabList").hidden = t !== "list";
       if (t === "inv") loadInv();
     });
   });
@@ -350,6 +351,255 @@
     }, 180);
   });
   document.addEventListener("click", function (e) { if (!e.target.closest("#prodSearch, #prodResults")) results.hidden = true; });
+
+
+  // ---------------- फोटो / टाईप केलेली यादी -> तपासणी -> बिल ----------------
+  var lrRows = document.getElementById("lrRows"), listReview = document.getElementById("listReview"),
+      listStatus = document.getElementById("listStatus"), lrSummary = document.getElementById("lrSummary"),
+      listText = document.getElementById("listText");
+  var lr = [];            // तपासणी ओळी
+
+  function fmtNum(n) { return String(Math.round(n * 1000) / 1000); }
+  var SAME = { "किलो": "लिटर", "लिटर": "किलो", "नग": "पॅकेट", "पॅकेट": "नग" };
+  function convQty(r, p) {
+    var q = r.qty_milli == null ? 1000 : r.qty_milli, u = r.unit, pu = p ? (p.unit || "नग") : null;
+    if (!p || !u || u === pu || SAME[u] === pu) return { qty: fmtNum(q / 1000), warn: "" };
+    if (u === "ग्रॅम" && pu === "किलो") return { qty: fmtNum(q / 1e6), warn: "" };
+    if (u === "मिली" && pu === "लिटर") return { qty: fmtNum(q / 1e6), warn: "" };
+    return { qty: fmtNum(q / 1000), warn: "मागणी " + fmtNum(q / 1000) + " " + u + " – वस्तूचे एकक " + pu + ". संख्या तपासा." };
+  }
+  function setProduct(r, p) {
+    r.product = p;
+    var c = convQty(r, p);
+    r.qty = c.qty; r.warn = c.warn;
+  }
+  function reqText(r) {
+    return r.name + (r.qty_milli != null ? " · " + fmtNum(r.qty_milli / 1000) + (r.unit ? " " + r.unit : "") : "");
+  }
+  function lineTotalText(r) {
+    var p = toPaise(r.product ? r.product.price : r.custPrice), q = toMilli(r.qty);
+    return p != null && q != null ? inr(lineOf(p, q)) : "—";
+  }
+
+  function attachSearch(input, ul, onPick, exclude) {
+    var t;
+    input.addEventListener("input", function () {
+      clearTimeout(t);
+      var q = input.value.trim();
+      if (!q) { ul.hidden = true; return; }
+      t = setTimeout(function () {
+        jget("/api/products?q=" + encodeURIComponent(q)).then(function (res) {
+          ul.textContent = "";
+          var list = ((res.body && res.body.items) || []).filter(function (p) { return !exclude || exclude() !== p.id; });
+          if (!list.length) ul.appendChild(el("li", "muted", "सापडले नाही"));
+          list.forEach(function (p) {
+            var li = el("li"); li.tabIndex = 0;
+            li.appendChild(el("b", null, p.name)); li.appendChild(el("span", null, "₹" + p.price + "/" + (p.unit || "नग")));
+            li.addEventListener("click", function () { ul.hidden = true; input.value = ""; onPick(p); });
+            ul.appendChild(li);
+          });
+          ul.hidden = false;
+        });
+      }, 180);
+    });
+  }
+
+  function altQueryFor(p) {
+    var base = p.name.replace(/\(.*?\)/g, "").trim().split(/\s+/);
+    var w = base[base.length - 1];
+    return w.length >= 2 ? w : base[0];
+  }
+
+  function renderLR() {
+    lrRows.textContent = "";
+    var okCount = 0, skip = 0;
+    lr.forEach(function (r, idx) {
+      if (r.status === "skip") skip++; else okCount++;
+      var card = el("div", "lr lr-" + r.status);
+      card.setAttribute("data-i", idx);
+      var top = el("div", "lr-top");
+      top.appendChild(el("small", "muted", "वाचले: " + r.raw));
+      var sk = el("button", "icon-btn", r.status === "skip" ? "↩︎" : "✕"); sk.type = "button";
+      sk.setAttribute("aria-label", r.status === "skip" ? "परत घ्या" : "वगळा");
+      sk.addEventListener("click", function () { r.status = r.status === "skip" ? "ok" : "skip"; renderLR(); });
+      top.appendChild(sk); card.appendChild(top);
+      if (r.status === "skip") { card.appendChild(el("p", "muted lr-skipped", "वगळले: " + reqText(r))); lrRows.appendChild(card); return; }
+
+      if (r.status === "alt") {
+        card.appendChild(el("p", "lr-altnote", "उपलब्ध नाही: " + (r.reqProduct ? r.reqProduct.name : reqText(r)) + " → पर्यायी वस्तू द्या"));
+      }
+      var pr = el("div", "lr-prod");
+      if (r.product) {
+        pr.appendChild(el("b", null, r.product.name));
+        pr.appendChild(el("small", "muted", " ₹" + r.product.price + "/" + (r.product.unit || "नग")));
+      } else {
+        pr.appendChild(el("span", "lr-nomatch", r.status === "alt" ? "पर्यायी वस्तू निवडा ↓" : "जुळणारी वस्तू निवडा ↓ (किंवा खाली नाव/भाव टाका)"));
+      }
+      card.appendChild(pr);
+
+      // जलद पर्याय (chips)
+      var chips = el("div", "lr-chips");
+      var seen = {};
+      var pool = (r.status === "alt" ? (r.altCands || []) : r.cands) || [];
+      pool.forEach(function (cp) {
+        if (seen[cp.id] || (r.product && r.product.id === cp.id) || (r.status === "alt" && r.reqProduct && r.reqProduct.id === cp.id)) return;
+        seen[cp.id] = 1;
+        var b = el("button", "chip-btn", cp.name); b.type = "button";
+        b.addEventListener("click", function () { setProduct(r, cp); renderLR(); });
+        chips.appendChild(b);
+      });
+      if (chips.children.length) card.appendChild(chips);
+
+      var sw = el("div", "lr-search");
+      var si = el("input"); si.type = "search"; si.placeholder = r.status === "alt" ? "पर्यायी वस्तू शोधा" : "दुसरी वस्तू शोधा"; si.autocomplete = "off";
+      var ul = el("ul", "suggest"); ul.hidden = true;
+      attachSearch(si, ul, function (p) { setProduct(r, p); renderLR(); }, function () { return r.reqProduct && r.status === "alt" ? r.reqProduct.id : -1; });
+      sw.appendChild(si); sw.appendChild(ul); card.appendChild(sw);
+
+      if (!r.product) {
+        var cu = el("div", "date-pair lr-custom");
+        var cn = el("input"); cn.type = "text"; cn.maxLength = 100; cn.placeholder = "वस्तूचे नाव"; cn.value = r.custName || ""; cn.setAttribute("data-f", "cn");
+        var cp = el("input"); cp.type = "text"; cp.inputMode = "decimal"; cp.placeholder = "भाव ₹ (प्रति एकक)"; cp.value = r.custPrice || ""; cp.setAttribute("data-f", "cp");
+        cn.addEventListener("input", function () { r.custName = cn.value; });
+        cp.addEventListener("input", function () { r.custPrice = cp.value; var t2 = card.querySelector(".lr-line"); if (t2) t2.textContent = lineTotalText(r); });
+        cu.appendChild(cn); cu.appendChild(cp); card.appendChild(cu);
+      }
+
+      var qrow = el("div", "lr-qty");
+      var qi = el("input"); qi.type = "text"; qi.inputMode = "decimal"; qi.value = r.qty; qi.setAttribute("aria-label", "संख्या / वजन");
+      qi.addEventListener("input", function () { r.qty = qi.value; card.querySelector(".lr-line").textContent = lineTotalText(r); });
+      qrow.appendChild(qi);
+      qrow.appendChild(el("span", "muted", r.product ? (r.product.unit || "नग") : "एकक"));
+      qrow.appendChild(el("b", "lr-line", lineTotalText(r)));
+      card.appendChild(qrow);
+      if (r.warn) card.appendChild(el("small", "lr-warn", "⚠ " + r.warn));
+
+      var st = el("div", "lr-st");
+      var okb = el("button", "seg-btn" + (r.status === "ok" ? " on" : ""), "✓ मिळाले"); okb.type = "button";
+      okb.addEventListener("click", function () {
+        if (r.status === "ok") return;
+        r.status = "ok"; setProduct(r, r.reqProduct || r.firstBest || null); renderLR();
+      });
+      var nab = el("button", "seg-btn" + (r.status === "alt" ? " on" : ""), "✗ उपलब्ध नाही → पर्यायी"); nab.type = "button";
+      nab.addEventListener("click", function () {
+        if (r.status === "alt") return;
+        r.reqProduct = r.product || r.reqProduct || null;
+        r.status = "alt"; r.product = null; r.custName = ""; r.custPrice = ""; r.altCands = [];
+        renderLR();
+        var q = r.reqProduct ? altQueryFor(r.reqProduct) : (r.name.split(/\s+/).pop() || "");
+        if (q) jget("/api/products?q=" + encodeURIComponent(q)).then(function (res) {
+          r.altCands = ((res.body && res.body.items) || []).filter(function (x) { return !r.reqProduct || x.id !== r.reqProduct.id; }).slice(0, 8);
+          if (r.status === "alt" && !r.product) renderLR();
+        });
+      });
+      st.appendChild(okb); st.appendChild(nab); card.appendChild(st);
+      lrRows.appendChild(card);
+    });
+    lrSummary.textContent = okCount + " वस्तू बिलात जातील" + (skip ? " · " + skip + " वगळल्या" : "") + ". जोडल्यानंतर खाली बिलात भाव/संख्या बदलता येतात.";
+  }
+
+  function showReview(rows) {
+    lr = rows.map(function (x) {
+      var best = null;
+      x.cands.forEach(function (cp) { if (cp.id === x.best) best = cp; });
+      var r = { raw: x.raw, name: x.name, qty_milli: x.qty_milli, unit: x.unit, cands: x.cands, status: "ok",
+                product: null, reqProduct: null, qty: "1", warn: "", custName: x.name, custPrice: "", altCands: [] };
+      r.firstBest = best;
+      setProduct(r, best);
+      r.reqProduct = best;
+      return r;
+    });
+    listReview.hidden = false;
+    renderLR();
+    listReview.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function parseList(fd) {
+    listStatus.textContent = "यादी वाचत आहे… (फोटोसाठी १०–२० सेकंद लागू शकतात)";
+    fd.append("csrf_token", form.querySelector('[name="csrf_token"]').value);
+    fetch("/api/list/parse", { method: "POST", credentials: "same-origin", body: fd })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }); })
+      .then(function (r) {
+        if (r.status === 401) { location.href = "/login"; return; }
+        if (!r.ok) {
+          listStatus.textContent = "⚠ " + ((r.body && r.body.error) || "यादी वाचता आली नाही.");
+          if (r.body && r.body.ocr_off) { var d = document.querySelector(".list-type"); if (d) d.open = true; }
+          return;
+        }
+        listStatus.textContent = r.body.rows.length + " ओळी वाचल्या – खाली तपासा.";
+        showReview(r.body.rows);
+      })
+      .catch(function () { listStatus.textContent = "⚠ नेटवर्क अडचण. पुन्हा प्रयत्न करा."; });
+  }
+
+  // फोटो: मोठा असेल तर लहान करून (२००० px, JPEG) पाठवतो – वेगवान आणि स्वस्त
+  function downscale(file, maxSide) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { b ? resolve(b) : reject(new Error("blob")); }, "image/jpeg", 0.86);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("img")); };
+      img.src = url;
+    });
+  }
+  function onPhoto(e) {
+    var f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    listStatus.textContent = "फोटो तयार करत आहे…";
+    downscale(f, 2000).then(function (blob) {
+      var fd = new FormData(); fd.append("image", blob, "list.jpg"); parseList(fd);
+    }).catch(function () { listStatus.textContent = "⚠ फोटो उघडता आला नाही. दुसरा फोटो निवडा."; });
+  }
+  var camIn = document.getElementById("listCam"), galIn = document.getElementById("listGal");
+  if (camIn) camIn.addEventListener("change", onPhoto);
+  if (galIn) galIn.addEventListener("change", onPhoto);
+  var readBtn = document.getElementById("listRead");
+  if (readBtn) readBtn.addEventListener("click", function () {
+    if (!listText.value.trim()) { listStatus.textContent = "आधी यादी टाईप/पेस्ट करा."; return; }
+    var fd = new FormData(); fd.append("text", listText.value); parseList(fd);
+  });
+
+  document.getElementById("lrAdd").addEventListener("click", function () {
+    var bad = 0, added = 0, missing = [];
+    lr.forEach(function (r) { r._bad = false; });
+    lr.forEach(function (r) {
+      if (r.status === "skip") return;
+      var q = toMilli(r.qty);
+      var okRow = q != null && (r.product || ((r.custName || "").trim() && toPaise(r.custPrice) != null));
+      if (!okRow) { r._bad = true; bad++; }
+    });
+    if (bad) {
+      renderLR();
+      document.querySelectorAll(".lr").forEach(function (n, i) { if (lr[i] && lr[i]._bad) n.classList.add("bad"); });
+      listStatus.textContent = "⚠ " + bad + " ओळींत वस्तू/भाव/संख्या तपासा (लाल रंग) किंवा त्या वगळा.";
+      var first = lrRows.querySelector(".lr.bad"); if (first) first.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    lr.forEach(function (r) {
+      if (r.status === "skip") { missing.push(reqText(r)); return; }
+      var tag = r.status === "alt" ? " (पर्यायी)" : "", p = r.product, q = toMilli(r.qty), it;
+      if (!p) {
+        it = { name: r.custName.trim() + tag, price: norm(r.custPrice), qty: r.qty, unit: "" };
+      } else {
+        var t = (p.tiers || []).filter(function (x) { return toMilli(x.qty) === q; })[0];
+        if (t) it = { pid: p.id, tier: t.id, name: p.name + " – " + t.label + tag, barcode: p.barcode, price: t.price, qty: "1", unit: "", catPrice: "" };
+        else it = { pid: p.id, name: p.name + tag, barcode: p.barcode, price: p.price, qty: r.qty,
+                    unit: p.unit && p.unit !== "नग" ? p.unit : "", catPrice: p.price };
+      }
+      addItem(it, false, true);
+      added++;
+    });
+    listReview.hidden = true; lr = [];
+    listStatus.textContent = added + " वस्तू बिलात जोडल्या" + (missing.length ? " · न दिलेल्या: " + missing.join(", ") : "") + ". खाली बिल तपासा/बदला.";
+    cartEl.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 
   // ---------------- ग्राहक निवड ----------------
   var pick = document.getElementById("custPick");
