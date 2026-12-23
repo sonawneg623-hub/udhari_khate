@@ -31,7 +31,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 IST = timezone(timedelta(hours=5, minutes=30))
-ASSET_VERSION = "12"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
+ASSET_VERSION = "13"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
 
 MONTHS_MR = ["जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
              "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"]

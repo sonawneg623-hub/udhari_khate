@@ -29,6 +29,7 @@
     <button class="btn btn-soft" type="button" data-paper="a4">{{ ic('print') }} A4</button>
     {% if wa %}<a class="btn btn-wa" href="{{ wa }}" target="_blank" rel="noopener">{{ ic('chat') }} WhatsApp वर पाठवा</a>{% endif %}
   </div>
+  <p class="hint"><a href="{{ url_for('shop_settings') }}">दुकानाचे नाव / लोगो / पत्ता बदला</a> – जुनी बिले पुन्हा प्रिंट केल्यावरही नवीन माहिती दिसेल.</p>
   <p class="hint">प्रिंट विंडोत तुमचा प्रिंटर निवडा. थर्मल प्रिंटर ब्लूटूथ/USB ने फोनशी जोडलेला असावा.</p>
   <form method="post" action="{{ url_for('bill_delete', bid=b.id) }}" style="margin-top:14px"
         data-confirm="बिल क्र. {{ b|bno }} रद्द करायचे? {% if b.payment != 'cash' %}ग्राहकाच्या खात्यातील {{ b.total_paise|inr }} ची उधार नोंदही निघेल.{% endif %}">

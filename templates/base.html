@@ -46,6 +46,7 @@
         <a href="{{ url_for('products') }}" class="{{ 'on' if prod_on }}">{{ ic('box') }}<span>वस्तू</span>{% if prod_on %}<i class="nav-ind"></i>{% endif %}</a>
         <a href="{{ url_for('backup') }}" class="{{ 'on' if ep in ('backup', 'import_csv') }}">{{ ic('db') }}<span>बॅकअप</span>{% if ep in ('backup', 'import_csv') %}<i class="nav-ind"></i>{% endif %}</a>
       </nav>
+      <a class="logout-btn" href="{{ url_for('shop_settings') }}" title="दुकान माहिती बदला" aria-label="दुकान माहिती बदला">{{ ic('cog') }}<span>दुकान</span></a>
       <form method="post" action="{{ url_for('logout') }}" class="logout">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="logout-btn" type="submit" title="बाहेर पडा" aria-label="बाहेर पडा">{{ ic('logout') }}<span>बाहेर पडा</span></button>

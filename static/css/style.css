@@ -655,3 +655,4 @@ textarea[name=address] { width: 100%; padding: 10px; border: 1.5px solid var(--l
   body[data-paper="58"] .rc-shop { font-size: 1.1rem; }
   body[data-paper="58"] .rc-meta { padding: 4px 6px; }
 }
+.topbar a.logout-btn { text-decoration: none; margin-left: 2px; }
