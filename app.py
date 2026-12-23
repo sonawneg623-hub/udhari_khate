@@ -31,7 +31,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 IST = timezone(timedelta(hours=5, minutes=30))
-ASSET_VERSION = "11"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
+ASSET_VERSION = "12"  # वाढवा म्हणजे CSS/JS बदल फोनवर लगेच दिसतात
 
 MONTHS_MR = ["जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
              "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"]
@@ -132,6 +132,21 @@ class Entry(db.Model):
         return self.amount_paise if self.kind == "credit" else -self.amount_paise
 
 
+class ShopInfo(db.Model):
+    """दुकानाची माहिती (एकच ओळ, id=1): नाव, पत्ता, लोगो… बिलावर छापली जाते. लोगो DB मध्ये साठवतो (सर्व्हर बदलला तरी राहतो)."""
+    __tablename__ = "shop_info"
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(80), nullable=False, default="")
+    tagline = db.Column(db.String(100), nullable=False, default="")
+    address = db.Column(db.String(200), nullable=False, default="")
+    phone = db.Column(db.String(40), nullable=False, default="")
+    footer = db.Column(db.String(100), nullable=False, default="")
+    prefix = db.Column(db.String(8), nullable=False, default="")
+    logo = db.Column(db.LargeBinary)
+    logo_mime = db.Column(db.String(20))
+    updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+
 class Product(db.Model):
     """वस्तू (बारकोडसह किंवा बारकोडशिवाय)."""
     __tablename__ = "products"
@@ -221,12 +236,51 @@ app.jinja_env.filters["mdate"] = mdate
 app.jinja_env.filters["amt"] = amt_input
 
 
+_shop_cache = {"t": 0.0, "v": None}
+DEFAULT_FOOTER = "धन्यवाद, पुन्हा भेट द्या 🙏"
+
+
+def _shop_defaults():
+    return {"name": SHOP_NAME, "tagline": "", "address": "", "phone": "", "footer": DEFAULT_FOOTER,
+            "prefix": "", "has_logo": False, "logo_v": "0", "configured": False}
+
+
+def get_shop(force=False):
+    """दुकान माहिती (३० सेकंद कॅश; सेव्ह केल्यावर लगेच ताजी). DB बंद असेल तर डीफॉल्ट – पान कधी अडत नाही."""
+    now = time.time()
+    if not force and _shop_cache["v"] is not None and now - _shop_cache["t"] < 30:
+        return _shop_cache["v"]
+    d = _shop_defaults()
+    try:
+        row = db.session.get(ShopInfo, 1)
+        if row:
+            d.update(name=row.name or SHOP_NAME, tagline=row.tagline, address=row.address, phone=row.phone,
+                     footer=row.footer or DEFAULT_FOOTER, prefix=row.prefix, has_logo=bool(row.logo),
+                     logo_v=str(int(row.updated_at.timestamp())) if row.updated_at else "1",
+                     configured=bool(row.name))
+    except Exception:
+        db.session.rollback()
+        return _shop_cache["v"] or d          # जुनी कॅश / डीफॉल्ट; पुढच्या वेळी पुन्हा प्रयत्न
+    _shop_cache.update(t=now, v=d)
+    return d
+
+
+def bill_no(b):
+    """छापील बिल क्रमांक: उपसर्ग + ४ अंकी क्रम (उदा. GK-0012)."""
+    return "%s%04d" % (get_shop()["prefix"], b.id)
+
+
+app.jinja_env.filters["bno"] = bill_no
+
+
 @app.context_processor
 def inject_globals():
     if "csrf" not in session:
         session["csrf"] = secrets.token_hex(16)
+    shop = get_shop()
     return {
-        "shop_name": SHOP_NAME,
+        "shop": shop,
+        "shop_name": shop["name"],
         "csrf_token": session["csrf"],
         "logged_in": bool(session.get("uid")),
         "asset_v": ASSET_VERSION,
@@ -429,6 +483,78 @@ def logout():
     return redirect(url_for("login"))
 
 
+LOGO_MAX = 400_000
+
+
+def _sniff_logo(data):
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+@app.route("/shop", methods=["GET", "POST"])
+@login_required
+def shop_settings():
+    row = db.session.get(ShopInfo, 1)
+    if request.method == "POST":
+        f = request.form
+        name = re.sub(r"\s+", " ", f.get("name", "")).strip()
+        if not name:
+            flash("दुकानाचे नाव टाका.", "error")
+        else:
+            if not row:
+                row = ShopInfo(id=1)
+                db.session.add(row)
+            row.name = name[:80]
+            row.tagline = re.sub(r"\s+", " ", f.get("tagline", "")).strip()[:100]
+            row.address = re.sub(r"[ \t]+", " ", f.get("address", "")).strip()[:200]
+            row.phone = re.sub(r"[^0-9+,\-/ ()]", "", f.get("phone", "")).strip()[:40]
+            row.footer = re.sub(r"\s+", " ", f.get("footer", "")).strip()[:100]
+            row.prefix = re.sub(r"[^A-Za-z0-9\u0900-\u097F\-]", "", f.get("prefix", ""))[:8]
+            msg_err = None
+            file = request.files.get("logo")
+            if f.get("remove_logo") == "1":
+                row.logo, row.logo_mime = None, None
+            if file and file.filename:
+                data = file.read(LOGO_MAX + 1)
+                mime = _sniff_logo(data)
+                if len(data) > LOGO_MAX:
+                    msg_err = "लोगो खूप मोठा आहे (कमाल ४०० KB). लहान फोटो निवडा."
+                elif not mime:
+                    msg_err = "लोगो PNG, JPG किंवा WEBP असावा."
+                else:
+                    row.logo, row.logo_mime = data, mime
+            if msg_err:
+                db.session.rollback()
+                flash(msg_err, "error")
+            else:
+                row.updated_at = datetime.now(timezone.utc)
+                db.session.commit()
+                get_shop(force=True)
+                flash("दुकानाची माहिती जतन केली – आता बिलावर दिसेल.", "success")
+                return redirect(url_for("shop_settings"))
+    cur = get_shop(force=True)
+    form = {k: (request.form.get(k) if request.method == "POST" else (getattr(row, k) if row else "")) or ""
+            for k in ("name", "tagline", "address", "phone", "footer", "prefix")}
+    if not form["name"] and request.method != "POST":
+        form["name"] = SHOP_NAME if not row else ""
+    return render_template("shop.html", f=form, cur=cur)
+
+
+@app.route("/shop/logo")
+def shop_logo():
+    row = db.session.get(ShopInfo, 1)
+    if not row or not row.logo:
+        abort(404)
+    resp = Response(row.logo, mimetype=row.logo_mime or "image/png")
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
 @app.route("/password", methods=["GET", "POST"])
 @login_required
 def change_password():
@@ -587,7 +713,7 @@ def customer_detail(cid):
     wa = None
     if c.phone and balance > 0:
         msg = ("नमस्कार %s, %s मधील आपला बाकी हिशोब %s आहे. "
-               "कृपया सवडीने जमा करावा. धन्यवाद 🙏") % (c.name, SHOP_NAME, inr(balance))
+               "कृपया सवडीने जमा करावा. धन्यवाद 🙏") % (c.name, get_shop()["name"], inr(balance))
         wa = "https://wa.me/91%s?text=%s" % (c.phone, quote(msg))
     cash_bills = Bill.query.filter_by(customer_id=c.id, payment="cash").order_by(Bill.id.desc()).limit(10).all()
     return render_template("customer_detail.html", c=c, rows=rows, balance=balance, cash_bills=cash_bills,
@@ -1126,7 +1252,7 @@ def bill_new():
                 db.session.flush()
                 if pay == "credit":  # रोख बिलाची खातेवहीत उधार नोंद होत नाही
                     db.session.add(Entry(customer_id=c.id, kind="credit", amount_paise=total,
-                                         entry_date=when, bill_id=b.id, note="बिल #%d" % b.id))
+                                         entry_date=when, bill_id=b.id, note="बिल क्र. %s" % bill_no(b)))
                 for i in items:  # 'भाव कायम करा' निवडलेल्या वस्तूंचा catalog भाव बदला
                     if i["save_price"] and isinstance(i["pid"], int):
                         p = db.session.get(Product, i["pid"])
@@ -1134,9 +1260,9 @@ def bill_new():
                             p.price_paise = i["price"]
                 db.session.commit()
                 if pay == "cash":
-                    flash("बिल #%d जतन केले – रोख दिले (खात्यात उधार जोडले नाही)." % b.id, "success")
+                    flash("बिल क्र. %s जतन केले – रोख दिले (खात्यात उधार जोडले नाही)." % bill_no(b), "success")
                 else:
-                    flash("बिल #%d जतन केले आणि %s च्या खात्यात उधार म्हणून जोडले." % (b.id, c.name), "success")
+                    flash("बिल क्र. %s जतन केले आणि %s च्या खात्यात उधार म्हणून जोडले." % (bill_no(b), c.name), "success")
                 pr = request.form.get("print")
                 return redirect(url_for("bill_view", bid=b.id, **({"print": pr} if pr in ("80", "58", "a4") else {})))
     custs = Customer.query.order_by(Customer.name).all() if not c else []
@@ -1146,7 +1272,13 @@ def bill_new():
 
 def _bill_text(b):
     c = b.customer
-    lines = ["*%s*" % SHOP_NAME, "बिल #%d · %s" % (b.id, mdate(b.bill_date)), "ग्राहक: %s" % c.name, ""]
+    sh = get_shop()
+    lines = ["*%s*" % sh["name"]]
+    if sh["address"]:
+        lines.append(sh["address"])
+    if sh["phone"]:
+        lines.append("☎ " + sh["phone"])
+    lines += ["बिल क्र. %s · %s" % (bill_no(b), mdate(b.bill_date)), "ग्राहक: %s" % c.name, ""]
     for it in b.items:
         lines.append("%s  %s%s × %s = %s" % (it.name, fmt_qty(it.qty_milli), (" " + it.unit) if it.unit else "",
                                            inr(it.price_paise, plain=True),
@@ -1157,7 +1289,7 @@ def _bill_text(b):
     bal = (db.session.query(balance_expr()).filter(Entry.customer_id == c.id).scalar()) or 0
     if bal > 0:
         lines.append("आपली एकूण बाकी: %s" % inr(bal))
-    lines.append("धन्यवाद 🙏")
+    lines.append(sh["footer"])
     return "\n".join(lines)
 
 
@@ -1526,7 +1658,7 @@ def too_large(_e):
 @app.route("/manifest.webmanifest")
 def manifest():
     data = {
-        "name": "%s – उधारी खाते" % SHOP_NAME,
+        "name": "%s – उधारी खाते" % get_shop()["name"],
         "short_name": "उधारी खाते",
         "description": "किराणा दुकानासाठी ग्राहक उधारी व्यवस्थापन",
         "lang": "mr",

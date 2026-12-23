@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+instance/
+.git
+.env
+*.zip
+render.yaml

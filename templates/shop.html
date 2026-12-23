@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}दुकान सेटिंग्ज{% endblock %}
+{% block content %}
+<div class="page-head"><h1>दुकान सेटिंग्ज</h1></div>
+<p class="muted">इथे भरलेली माहिती प्रत्येक बिलावर छापली जाते. खाली बिलाचा नमुना लगेच दिसतो.</p>
+
+<form class="card form" method="post" enctype="multipart/form-data" autocomplete="off" id="shopForm">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="remove_logo" id="removeLogo" value="">
+
+  <div class="field">
+    <label for="shName"><span>दुकानाचे नाव (मराठीत) <em>*</em></span></label>
+    <div class="input-mic">
+      <input id="shName" type="text" name="name" maxlength="80" required value="{{ f.name }}" placeholder="उदा. श्री गणेश किराणा स्टोअर्स">
+      <button type="button" class="mic-btn" data-mic-for="shName" data-mic-status="shMic" data-mic-mode="name" aria-label="बोलून नाव टाका">{{ ic('mic') }}</button>
+    </div>
+    <p id="shMic" class="mic-status" role="status" aria-live="polite">{{ ic('mic') }} माइक दाबून नाव बोलता येते</p>
+  </div>
+
+  <label class="field"><span>घोषवाक्य / ओळ (ऐच्छिक)</span>
+    <input id="shTag" type="text" name="tagline" maxlength="100" value="{{ f.tagline }}" placeholder="उदा. ताजा माल, योग्य भाव"></label>
+  <label class="field"><span>पत्ता (ऐच्छिक)</span>
+    <textarea id="shAddr" name="address" rows="2" maxlength="200" placeholder="उदा. मुख्य रस्ता, नेवासा, जि. अहमदनगर">{{ f.address }}</textarea></label>
+  <div class="date-pair">
+    <label class="field"><span>फोन (ऐच्छिक)</span>
+      <input id="shPhone" type="tel" name="phone" maxlength="40" value="{{ f.phone }}" placeholder="98XXXXXXXX"></label>
+    <label class="field"><span>बिल क्रमांक उपसर्ग</span>
+      <input id="shPrefix" type="text" name="prefix" maxlength="8" value="{{ f.prefix }}" placeholder="उदा. GK-"></label>
+  </div>
+  <label class="field"><span>बिलाच्या खालची ओळ</span>
+    <input id="shFoot" type="text" name="footer" maxlength="100" value="{{ f.footer }}" placeholder="धन्यवाद, पुन्हा भेट द्या 🙏"></label>
+
+  <div class="field">
+    <label for="logoIn"><span>दुकानाचा लोगो (ऐच्छिक)</span></label>
+    <div class="logo-pick">
+      <div class="logo-box" id="logoBox">
+        {% if cur.has_logo %}<img id="logoImg" src="{{ url_for('shop_logo', v=cur.logo_v) }}" alt="लोगो">{% else %}<span class="muted" id="logoEmpty">लोगो नाही</span>{% endif %}
+      </div>
+      <div class="logo-btns">
+        <input id="logoIn" type="file" name="logo" accept="image/png,image/jpeg,image/webp" hidden>
+        <button type="button" class="btn btn-soft btn-sm" id="logoPick">{{ ic('plus') }} लोगो निवडा / फोटो काढा</button>
+        {% if cur.has_logo %}<button type="button" class="btn btn-ghost btn-sm" id="logoRemove">लोगो काढा</button>{% endif %}
+        <small class="muted" id="logoNote">PNG / JPG, चौकोनी असेल तर उत्तम. आपोआप लहान केला जातो.</small>
+      </div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-primary btn-lg" type="submit">{{ ic('check') }} जतन करा</button>
+    <a class="btn btn-ghost btn-lg" href="{{ url_for('dashboard') }}">रद्द करा</a>
+  </div>
+</form>
+
+<h2 class="sec-title">बिलाचा नमुना</h2>
+<section class="card receipt rc-preview" aria-label="बिलाचा नमुना">
+  {% include "_receipt_head.html" %}
+  <div class="rc-cust">ग्राहक: <b>रमेश पाटील</b> · पान 12</div>
+  <div class="rc-items">
+    <div class="rc-item"><div class="rc-name"><i>1</i>साखर</div><div class="rc-line"><span>2 किलो × ₹58</span><b>₹116</b></div></div>
+    <div class="rc-item"><div class="rc-name"><i>2</i>शेंगदाणा तेल</div><div class="rc-line"><span>1 लिटर × ₹195</span><b>₹195</b></div></div>
+  </div>
+  <div class="rc-total"><span>एकूण</span><strong>₹311</strong></div>
+  <div class="rc-thanks" id="pvFoot">{{ f.footer or shop.footer }}</div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/shop.js', v=asset_v) }}" defer></script>{% endblock %}

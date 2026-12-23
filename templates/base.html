@@ -36,7 +36,7 @@
   <header class="shopfront">
     <div class="topbar">
       <a class="brand" href="{{ url_for('dashboard') }}">
-        <span class="brand-mark">{{ ic('basket') }}</span>
+        <span class="brand-mark{% if shop.has_logo %} has-logo{% endif %}">{% if shop.has_logo %}<img src="{{ url_for('shop_logo', v=shop.logo_v) }}" alt="">{% else %}{{ ic('basket') }}{% endif %}</span>
         <span class="brand-text"><b>{{ shop_name }}</b><small>उधारी खाते</small></span>
       </a>
       <nav class="nav" aria-label="मुख्य मेनू">
@@ -66,7 +66,7 @@
 
   <footer class="foot">
     <button id="installBtn" class="btn btn-soft btn-sm" hidden>{{ ic('install') }} अ‍ॅप इन्स्टॉल करा</button>
-    <p><a href="{{ url_for('bills') }}">सर्व बिले</a> · <a href="{{ url_for('change_password') }}">पासवर्ड बदला</a></p>
+    <p><a href="{{ url_for('bills') }}">सर्व बिले</a> · <a href="{{ url_for('shop_settings') }}">दुकान सेटिंग्ज</a> · <a href="{{ url_for('change_password') }}">पासवर्ड बदला</a></p>
     <p>{{ shop_name }} · उधारी खाते</p>
   </footer>
 {% endblock %}

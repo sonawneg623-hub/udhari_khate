@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}मुख्यपृष्ठ{% endblock %}
 {% block content %}
+{% if not shop.configured %}<a class="setup-banner" href="{{ url_for('shop_settings') }}">{{ ic('sparkle') }}<span><b>दुकानाचे नाव व लोगो सेट करा</b> – बिलावर छापला जाईल →</span></a>{% endif %}
 <section class="hero">
   <div class="hero-top">
     <div>

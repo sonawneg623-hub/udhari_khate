@@ -4,7 +4,7 @@
 {% block shell %}
 <main class="auth-wrap">
   <div class="auth-hero">
-    <span class="auth-mark">{{ ic('basket') }}</span>
+    <span class="auth-mark{% if shop.has_logo %} has-logo{% endif %}">{% if shop.has_logo %}<img src="{{ url_for('shop_logo', v=shop.logo_v) }}" alt="">{% else %}{{ ic('basket') }}{% endif %}</span>
     <h1>{{ shop_name }}</h1>
     <p>उधारी खाते · अ‍ॅडमिन लॉगिन</p>
   </div>

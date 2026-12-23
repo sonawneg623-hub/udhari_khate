@@ -78,7 +78,7 @@
   <ul class="list">
     {% for b in cash_bills %}
     <li><a class="row" href="{{ url_for('bill_view', bid=b.id) }}">
-      <span class="row-main"><b>बिल #{{ b.id }}</b><small class="muted">{{ b.bill_date|mdate }}</small></span>
+      <span class="row-main"><b>बिल क्र. {{ b|bno }}</b><small class="muted">{{ b.bill_date|mdate }}</small></span>
       <span class="amount amount-ok">{{ b.total_paise|inr }}</span>
     </a></li>
     {% endfor %}

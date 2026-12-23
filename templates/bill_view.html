@@ -1,27 +1,24 @@
 {% extends "base.html" %}
-{% block title %}बिल #{{ b.id }}{% endblock %}
+{% block title %}बिल क्र. {{ b|bno }}{% endblock %}
 {% block body_class %}bill-page{% endblock %}
 {% block content %}
 <div class="crumbs noprint"><a href="{{ url_for('customer_detail', cid=c.id) }}">{{ ic('back') }} {{ c.name }}</a></div>
 
 <section class="card receipt" id="receipt">
-  <div class="rc-head">
-    <b class="rc-shop">{{ shop_name }}</b>
-    <span>बिल #{{ b.id }} · {{ b.bill_date|mdate }}</span>
-  </div>
+  {% include "_receipt_head.html" %}
   <div class="rc-cust">ग्राहक: <b>{{ c.name }}</b>{% if c.page_no %} · पान {{ c.page_no }}{% endif %}</div>
   <div class="rc-items">
     {% for it in b.items %}
     <div class="rc-item">
-      <div class="rc-name">{{ it.name }}</div>
+      <div class="rc-name"><i>{{ loop.index }}</i>{{ it.name }}</div>
       <div class="rc-line"><span>{{ it.qty_milli|qty }}{% if it.unit %} {{ it.unit }}{% endif %} × {{ it.price_paise|inr }}</span><b>{{ it.line_paise|inr }}</b></div>
     </div>
     {% endfor %}
   </div>
   <div class="rc-total"><span>एकूण{% if b.payment == 'cash' %} (रोख मिळाले){% else %} (उधार){% endif %}</span><strong>{{ b.total_paise|inr }}</strong></div>
-  {% if b.payment == 'cash' %}<div class="rc-paid">✔ रोख दिले</div>{% endif %}
+  <div class="rc-stamp-row"><span class="rc-stamp {{ 'is-cash' if b.payment == 'cash' else 'is-credit' }}">{{ '✔ रोख दिले' if b.payment == 'cash' else 'उधारीत जोडले' }}</span></div>
   {% if balance > 0 %}<div class="rc-bal">आपली एकूण बाकी: <b>{{ balance|inr }}</b></div>{% endif %}
-  <div class="rc-thanks">धन्यवाद, पुन्हा भेट द्या 🙏</div>
+  <div class="rc-thanks">{{ shop.footer }}</div>
 </section>
 
 <section class="card noprint">
@@ -34,7 +31,7 @@
   </div>
   <p class="hint">प्रिंट विंडोत तुमचा प्रिंटर निवडा. थर्मल प्रिंटर ब्लूटूथ/USB ने फोनशी जोडलेला असावा.</p>
   <form method="post" action="{{ url_for('bill_delete', bid=b.id) }}" style="margin-top:14px"
-        data-confirm="बिल #{{ b.id }} रद्द करायचे? {% if b.payment != 'cash' %}ग्राहकाच्या खात्यातील {{ b.total_paise|inr }} ची उधार नोंदही निघेल.{% endif %}">
+        data-confirm="बिल क्र. {{ b|bno }} रद्द करायचे? {% if b.payment != 'cash' %}ग्राहकाच्या खात्यातील {{ b.total_paise|inr }} ची उधार नोंदही निघेल.{% endif %}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button class="btn btn-danger btn-sm" type="submit">{{ ic('trash') }} बिल रद्द करा</button>
   </form>

@@ -118,6 +118,30 @@ python app.py                                         # http://localhost:5000
 - सेव्ह झाल्यावर थेट प्रिंट (थर्मल ८०/५८ mm किंवा A4) निवडता येते; निवड लक्षात राहते.
 - रोख बिले CSV बॅकअपमध्ये येत नाहीत (CSV मध्ये फक्त खातेवहीतील उधार/जमा नोंदी असतात).
 
+## दुकानाचे नाव, लोगो आणि बिल क्रमांक
+- **फूटर → "दुकान सेटिंग्ज"** (किंवा मुख्यपृष्ठावरील पिवळा बॅनर): दुकानाचे नाव (मराठीत, माइकने बोलूनही), घोषवाक्य, पत्ता, फोन, बिलाखालची ओळ, बिल क्रमांक उपसर्ग (उदा. `GK-`) आणि **लोगो** (PNG/JPG, फोटो काढूनही; आपोआप लहान केला जातो, कमाल ४०० KB).
+- हे सर्व **प्रत्येक बिलावर** छापले जाते: वर लोगो + दुकानाचे नाव + पत्ता/फोन, चौकटीत **बिल क्रमांक** (उदा. `GK-0012`) आणि दिनांक, वस्तूंना अनुक्रमांक, मोठी एकूण रक्कम, "रोख दिले / उधारीत जोडले" शिक्का. थर्मल प्रिंटमध्ये लोगो आपोआप काळा-पांढरा होतो. WhatsApp बिलातही नाव, पत्ता, फोन, बिल क्रमांक असतो.
+- लोगो डेटाबेसमध्येच साठवतो, त्यामुळे सर्व्हर बदलला/रीस्टार्ट झाला तरी राहतो. वरच्या पट्टीत आणि लॉगिन पानावरही लोगो दिसतो.
+- बिल क्रमांक = उपसर्ग + ४ अंकी क्रम. बिल रद्द केले तर तो क्रमांक वगळला जातो (नंतरच्या बिलाला तो मिळत नाही), हे सामान्य आहे.
+
+## AWS वर होस्ट करणे (ECS Express Mode + Docker)
+> AWS Amplify Hosting फक्त स्टॅटिक/Node SSR साइट चालवते; Flask (Python) थेट नाही. App Runner नवीन ग्राहकांसाठी बंद आहे. म्हणून **Amazon ECS Express Mode** वापरा (Dockerfile या zip मध्येच आहे). Amplify हवेच असेल तर फक्त डोमेन/CDN साठी वापरता येते.
+
+1. **डेटाबेस:** आधीचाच Supabase (Session pooler URL) वापरा. AWS region Supabase सारखाच निवडा (उदा. Singapore `ap-southeast-1`) म्हणजे प्रत्येक query वेगवान.
+2. **इमेज ECR मध्ये टाका** (AWS CloudShell किंवा Docker Desktop असलेल्या संगणकावर, zip उघडलेल्या फोल्डरमध्ये). `ACCOUNT` = तुमचा 12 अंकी AWS account id, `REGION` = वरील region:
+```
+aws ecr create-repository --repository-name udhari-khate --region REGION
+aws ecr get-login-password --region REGION | docker login --username AWS --password-stdin ACCOUNT.dkr.ecr.REGION.amazonaws.com
+docker build --platform linux/amd64 -t udhari-khate .
+docker tag udhari-khate:latest ACCOUNT.dkr.ecr.REGION.amazonaws.com/udhari-khate:latest
+docker push ACCOUNT.dkr.ecr.REGION.amazonaws.com/udhari-khate:latest
+```
+3. **गुपिते Secrets Manager मध्ये ठेवा** (चॅट/GitHub मध्ये कधीही नको): `DATABASE_URL`, `SECRET_KEY` (लांब यादृच्छिक मजकूर – नेहमी तोच ठेवा, नाहीतर रीस्टार्टवर लॉगिन सुटते), `ADMIN_PASSWORD`.
+4. **ECS → Express Mode → Create service:** इमेज URI वरील ECR इमेज; **container port `8080`**; **health check path `/healthz`**; सर्वात लहान CPU/memory पुरेसे (0.25 vCPU / 0.5 GB); Environment: `FLASK_ENV=production`, `SHOP_NAME`, `ADMIN_USERNAME`; Secrets: वरील तीन (Secrets Manager ARN). Task execution role ला त्या secrets वाचण्याची परवानगी (`secretsmanager:GetSecretValue`) असावी.
+5. Deploy झाल्यावर AWS एक HTTPS URL देतो → उघडा → लॉगिन → `/healthz` तपासा. PWA म्हणून "Add to Home screen" त्याच URL ने करा.
+6. **अपडेट:** नवीन कोडसाठी इमेज पुन्हा build + push करा आणि सर्व्हिस redeploy करा.
+7. **खर्च:** Render free सारखे मोफत नाही – Express Mode मध्ये Load Balancer आपोआप बनतो, त्याचा स्वतंत्र मासिक खर्च असतो; AWS pricing पानावर आजचे दर तपासा. स्वस्त पर्याय: **Lightsail container service** (हीच Dockerfile चालते).
+
 ## फाइल रचना
 ```
 app.py                 सर्व routes, models, पहिला admin

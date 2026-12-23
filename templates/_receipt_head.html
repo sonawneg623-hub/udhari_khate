@@ -1,0 +1,12 @@
+{# बिलाचे डोके: लोगो, दुकानाचे नाव, पत्ता. शॉप सेटिंग्ज पानावरील नमुन्यात JS ने live बदलते (id) #}
+<div class="rc-top">
+  <img class="rc-logo" id="pvLogo" {% if cur is defined and cur.has_logo %}src="{{ url_for('shop_logo', v=cur.logo_v) }}"{% elif shop.has_logo %}src="{{ url_for('shop_logo', v=shop.logo_v) }}"{% else %}hidden{% endif %} alt="">
+  <h2 class="rc-shop" id="pvName">{{ (f.name if f is defined and f.name else shop.name) }}</h2>
+  <div class="rc-tag" id="pvTag" {% if not (f.tagline if f is defined else shop.tagline) %}hidden{% endif %}>{{ f.tagline if f is defined else shop.tagline }}</div>
+  <div class="rc-addr" id="pvAddr" {% if not (f.address if f is defined else shop.address) %}hidden{% endif %}>{{ f.address if f is defined else shop.address }}</div>
+  <div class="rc-phone" id="pvPhone" {% if not (f.phone if f is defined else shop.phone) %}hidden{% endif %}>☎ <span>{{ f.phone if f is defined else shop.phone }}</span></div>
+</div>
+<div class="rc-meta">
+  <div><small>बिल क्र.</small><b class="rc-no">{% if b is defined %}{{ b|bno }}{% else %}<span id="pvNo">{{ f.prefix if f is defined else shop.prefix }}</span>0012{% endif %}</b></div>
+  <div><small>दिनांक</small><b>{% if b is defined %}{{ b.bill_date|mdate }}{% else %}{{ today_label }}{% endif %}</b></div>
+</div>
